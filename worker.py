@@ -3,12 +3,17 @@ import json
 import time
 import requests
 from ai_engine import run_chain, vision_check, extract_json, get_trace_summary, log_trace
-from media_engine import fetch_latest_news, get_image_candidates, save_and_push_image_to_github
+from media_engine import (
+    fetch_latest_news,
+    get_stock_image_candidates,
+    save_and_push_image_to_github,
+    generate_cloudflare_image,
+    get_pollinations_url
+)
 
 HISTORY_FILE = "posted_history.json"
 SENSITIVE_WORDS = ["cancer", "medicine", "vaccine", "hospital", "death", "suicide", "doctor", "স্বাস্থ্য", "ওষুধ", "চিকিৎসা", "মৃত্যু"]
 
-# বেশি ফ্রি কোটাওয়ালা প্রোভাইডার আগে রেখে তৈরি করা ফাইনাল চেইন
 WRITER_CHAIN = [
     {"name": "gemini"},
     {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
@@ -20,8 +25,7 @@ FACT_CHECK_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "Meta-Llama-3.3-70B-Instruct"},
     {"name": "cloudflare"},
-    {"name": "cohere"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "meta/llama-3.3-70b-instruct"}
+    {"name": "cohere"}
 ]
 
 BENGALI_CHECK_CHAIN = [
@@ -31,22 +35,24 @@ BENGALI_CHECK_CHAIN = [
     {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True}
 ]
 
-WRITER_SYS = """তুমি কলকাতার একজন অভিজ্ঞ ও জনপ্রিয় সিনিয়র সাংবাদিক।
-তোমার লেখার নিয়ম ও গভীরতা:
-১. আর্টিকেলটি অবশ্যই বিস্তারিত ও গভীর হতে হবে (কমপক্ষে ৪৫০ থেকে ৬৫০ শব্দ, ৫-৬টি ছোট প্যারাগ্রাফ ও ২-৩টি সাব-হেডিং চাইলে বাড়াতেও পারেন)।
-২. কোনো বাঁধাধরা ভূমিকা নয়—প্রথম ২ লাইনেই আসল খবরটা সহজ ও প্রাণবন্ত বাংলায় বলো।
-৩. AI-এর যান্ত্রিক বা খটমট অনুবাদ শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "নিস্তরঙ্গ মেজাজ", "চনমনে ভাব", "লগ্নীকারী", "অবশ্য কারণও রয়েছে") একদমই ব্যবহার করবে না। একদম স্বাভাবিক, ঘরোয়া ও খাঁটি সংবাদপত্রের বাংলায় লেখো।
-৪. পরিমিত ও সুন্দর HTML ডিজাইন (খুব বেশি রঙ নয়):
-   - মূল খবরের ২-৩টি সারসংক্ষেপ শুরুতে একটা হালকা বক্সে দাও: <div style="background:#f4f7fb; border-left:4px solid #1a73e8; padding:12px 15px; margin:15px 0; border-radius:6px;">...</div>
-   - প্রতিটি সাব-হেডিং এভাবে দাও: <h2 style="color:#1a365d; border-bottom:2px solid #e2e8f0; padding-bottom:5px; margin-top:22px;">...</h2>
+WRITER_SYS = """তুমি কলকাতার একজন অভিজ্ঞ ও জনপ্রিয় সিনিয়র টেকনোলজি, বিজ্ঞান ও নিউজ সাংবাদিক।
+তোমার লেখার স্টাইল ও কড়া নিয়ম:
+১. শিরোনাম (Title): এবিপি আনন্দ বা আনন্দবাজারের মতো আকর্ষণীয় ও কৌতূহল জাগানো বাংলা শিরোনাম দাও—যাতে পাঠক দেখলেই ক্লিক করতে বাধ্য হয় (সব উত্তর শিরোনামেই বলে দেবে না, একটু কৌতূহল রাখো)।
+২. কোনো "খবরের সারসংক্ষেপ" বক্স দেওয়ার দরকার নেই! সরাসরি ২-৩ লাইনের বা বিযষয় অনুযায়ী বেশি লাইনের দারুণ ও ঝরঝরে ভূমিকা দিয়ে লেখা শুরু করো।লেখা পড়ে যেন কোনো মানুষ এমনকি কোনো AI-ও না বুঝতে পারে যে এটা AI এর লেখা।
+৩. সবাই যেন মনে করে এটা একটা দক্ষ সাংবাদিকদের লেখা। আসল তথ্য-প্রমাণ (Evidences) ও গভীরতা: লেখাটা কমপক্ষে ৪৫০ থেকে ৬৫০ শব্দের হবে বা তার বেশিও হতে পারে বিষয় অনুযায়ী। প্রতিটি অনুচ্ছেদে খাঁটি প্রমাণ রাখো—যেমন নির্দিষ্ট তারিখ, পরিসংখ্যান, কোম্পানির বা বিজ্ঞানীর নাম, সোর্সের নাম এবং মূল উক্তি (Quote)।
+৪. একদম মানুষের মতো স্বাভাবিক বাংলা: AI-এর যান্ত্রিক বা খটমট শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "অবশ্য কারণও রয়েছে") একদমই ব্যবহার করবে না। গল্পের ছলে সহজ বাংলায় লেখো।সহজ কথার মাধ্যমে যাতে user দের পড়ে খুব ভালো মনে হয়।
+৫. পরিমিত ও সুন্দর HTML ডিজাইন (বেশি রঙ নয়):
+   - ছোট ছোট প্যারাগ্রাফে (<p> ট্যাগে) লেখো।
+   - প্রয়োজন অনুযায়ী ২-৩টি পরিষ্কার সাব-হেডিং দাও এভাবে: <h2 style="color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:4px; margin-top:22px;">...</h2>
+   - গুরুত্বপূর্ণ কোনো উক্তি (Quote) থাকলে এভাবে দাও: <blockquote style="border-left:3px solid #0f4c81; padding-left:12px; color:#333; margin:15px 0;">...</blockquote>
    - কখনোই <h1> ট্যাগ বা আর্টিকেলের ভেতরে ইমোজি দেবে না।
-৫. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
+৬. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
 {
-  "title": "আকর্ষণীয় ও খাঁটি বাংলা শিরোনাম",
-  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন",
+  "title": "কৌতূহল জাগানো খাঁটি বাংলা শিরোনাম",
+  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (কোনো সারসংক্ষেপ বক্স ছাড়া)",
   "fb_caption": "ফেসবুকের জন্য ৩-৪ লাইনের কৌতূহল জাগানো বাংলা ক্যাপশন (১-২টি প্রাসঙ্গিক ইমোজি দিতে পারো)",
   "image_keyword": "2 to 3 English words for Pixabay/Wikimedia photo search",
-  "ai_image_prompt": "Detailed realistic photo description in English if stock photo fails",
+  "ai_image_prompt": "Detailed realistic photo description in English for AI image maker",
   "tags": ["Tag1", "Tag2", "Tag3"]
 }"""
 
@@ -122,7 +128,6 @@ def send_telegram(message):
         print(f"[Telegram Error]: {e}")
 
 def run_checkers(source_facts, article):
-    """ব্যাক-ট্রান্সলেটর + ইংরেজি ফ্যাক্ট-চেকার + বাংলা কোয়ালিটি চেকার"""
     trans_sys = "Translate the Bengali news article accurately into plain English, keeping all numbers, dates, names, and claims intact."
     translated_en, _ = run_chain("Translator", [
         {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True},
@@ -137,7 +142,7 @@ def run_checkers(source_facts, article):
 
     bn_sys = """তুমি একজন কঠোর বাঙালি চিফ এডিটর। নিচের বাংলা আর্টিকেলটি পড়ে যাচাই করো:
 ১. লেখাটা কি একদম মানুষের মতো স্বাভাবিক, নাকি অনুবাদ/AI-এর মতো যান্ত্রিক লাগছে?
-২. লেখাটা কি যথেষ্ট বিস্তারিত ও তথ্যসমৃদ্ধ?
+২. লেখাটা কি যথেষ্ট বিস্তারিত ও আসল তথ্য-প্রমাণসমৃদ্ধ?
 অবশ্যই নিচের JSON-এ উত্তর দাও:
 {"status": "PASS" বা "FAIL", "reason": "যদি FAIL হয় তবে বাংলায় নির্দিষ্ট কোন শব্দ বা অংশ ঠিক করতে হবে তা লেখো"}"""
     bn_raw, _ = run_chain("Bengali-Checker", BENGALI_CHECK_CHAIN, bn_sys, f"শিরোনাম: {article['title']}\n\nলেখা:\n{article['html_content'][:4000]}", temperature=0.1)
@@ -157,8 +162,8 @@ def main():
         send_telegram("ℹ️ <b>Auto-Media-Empire:</b> কোনো নতুন খবর পাওয়া যায়নি।")
         return
 
-    # ধাপ ১: ডুয়াল রিসার্চার + ইন্টারনেট সার্চ কনটেক্সট
-    res_sys = "You are an investigative news researcher. Extract ONLY verified facts, dates, numbers, names, background context, and quotes in clear English bullet points."
+    # ধাপ ১: ডুয়াল রিসার্চার + ইন্টারনেট সার্চ
+    res_sys = "You are an investigative tech & news researcher. Extract ONLY verified facts, dates, numbers, company/person names, background context, and exact quotes in clear English bullet points."
     res_user = f"Headline: {news['title']}\n\nMain Article:\n{news['content']}\n\nExtra Internet Context:\n{news.get('extra_web', '')}"
 
     notes_a, _ = run_chain("Research-A", [
@@ -168,8 +173,8 @@ def main():
     ], res_sys, res_user, temperature=0.2)
 
     notes_b, _ = run_chain("Research-B", [
-        {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "meta/llama-3.3-70b-instruct"},
-        {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True}
+        {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True},
+        {"name": "cohere"}
     ], res_sys, res_user, temperature=0.2)
 
     source_facts = f"Research A:\n{notes_a or ''}\n\nResearch B:\n{notes_b or ''}\n\nExtra Web Context:\n{news.get('extra_web', '')}"
@@ -183,7 +188,7 @@ def main():
         send_telegram(f"❌ <b>Writer Failed!</b>\nJSON পাওয়া যায়নি।\n\n<pre>{get_trace_summary()}</pre>")
         return
 
-    # ধাপ ৩: চেকার + অটো-রি-রাইট লুপ (আগের লেখা মনে রেখেই ঠিক করা)
+    # ধাপ ৩: চেকার + অটো-রি-রাইট লুপ
     issues = run_checkers(source_facts, article)
     if issues:
         log_trace("Auto-Rewrite", "Triggered", "🔄 Fixing", "; ".join(issues)[:60])
@@ -191,7 +196,7 @@ def main():
             f"তুমি আগে এই বাংলা আর্টিকেলটি লিখেছিলে:\n{json.dumps(article, ensure_ascii=False)}\n\n"
             f"আমাদের চিফ এডিটর ও ফ্যাক্ট-চেকার নিচের ভুলগুলো ধরেছেন:\n- " + "\n- ".join(issues) + "\n\n"
             f"মূল তথ্য:\n{source_facts[:3000]}\n\n"
-            "এখন তোমার আগের লেখাটির ভালো অংশ রেখে শুধু উপরের ভুলগুলো ও খটমট শব্দগুলো ঠিক করে আরও স্বাভাবিক, গভীর ও বিস্তারিত করে একই JSON ফরম্যাটে আবার দাও।"
+            "এখন তোমার আগের লেখাটির ভালো অংশ রেখে শুধু উপরের ভুলগুলো ঠিক করে আরও স্বাভাবিক, তথ্যসমৃদ্ধ ও বিস্তারিত করে একই JSON ফরম্যাটে আবার দাও।"
         )
         fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, WRITER_SYS, rewrite_prompt, temperature=0.65)
         fixed_article = extract_json(fixed_raw)
@@ -203,19 +208,37 @@ def main():
     if any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
         draft_reasons.append("সংবেদনশীল/স্বাস্থ্য বিষয়ক খবর")
 
-    # ধাপ ৪: ছবি + ভিশন চেকার + GitHub-এ স্থায়ী সেভ ও পুশ
-    candidates = get_image_candidates(article.get("image_keyword", "world news"), article.get("ai_image_prompt", news["title"]))
-    chosen_img, chosen_credit = candidates[-1]
-    vision_ok = False
-    for img_url, credit in candidates:
+    # ==========================================================
+    # ধাপ ৪: স্মার্ট ৩-স্তরের ইমেজ সিস্টেম (ছবির কারণে কখনো Draft হবে না!)
+    # ==========================================================
+    permanent_img_url = None
+    chosen_credit = ""
+
+    # ১) প্রথমে ২টি আসল স্টক ছবি (Pixabay ও Wikimedia) ভিশন দিয়ে চেক
+    stock_candidates = get_stock_image_candidates(article.get("image_keyword", "technology"))
+    for img_url, credit in stock_candidates:
         ok, _, _ = vision_check(img_url, article["title"], article.get("fb_caption", ""))
         if ok:
-            chosen_img, chosen_credit, vision_ok = img_url, credit, True
+            permanent_img_url = save_and_push_image_to_github(img_url)
+            chosen_credit = credit
             break
-    if not vision_ok:
-        draft_reasons.append("ভিশন চেকার ছবি PASS করেনি")
 
-    permanent_img_url = save_and_push_image_to_github(chosen_img)
+    # ২) ২টি স্টক ছবি ফেল করলে Cloudflare AI দিয়ে ছবি বানানো ও ভিশন চেক
+    if not permanent_img_url:
+        cf_url = generate_cloudflare_image(article.get("ai_image_prompt", news["title"]))
+        if cf_url:
+            ok, _, _ = vision_check(cf_url, article["title"], article.get("fb_caption", ""))
+            if ok:
+                permanent_img_url = cf_url
+                chosen_credit = "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
+
+    # ৩) সেটাও ফেল করলে শেষ ব্যাকআপ Pollinations AI (এতে পোস্ট Draft হবে না, সরাসরি LIVE হবে!)
+    if not permanent_img_url:
+        log_trace("Image-Fallback", "Pollinations", "⚡ Last Backup", "Live upload allowed")
+        poly_url = get_pollinations_url(article.get("ai_image_prompt", news["title"]))
+        permanent_img_url = save_and_push_image_to_github(poly_url)
+        chosen_credit = "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
+
     final_html = (
         f'<div style="text-align:center; margin-bottom:20px;">'
         f'<img src="{permanent_img_url}" alt="{article["title"]}" style="max-width:100%; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);" />'
@@ -223,12 +246,11 @@ def main():
         f'</div>\n' + article["html_content"]
     )
 
-    # এখন প্রথম ৫টি Draft নিয়ম নেই — সব চেকার PASS হলেই সরাসরি LIVE!
     is_draft = len(draft_reasons) > 0
 
     # ধাপ ৫: Blogger + Facebook (Photo + First Comment Link) + Telegram
     try:
-        blog_url = publish_to_blogger(article["title"], final_html, article.get("tags", ["News"]), is_draft=is_draft)
+        blog_url = publish_to_blogger(article["title"], final_html, article.get("tags", ["Tech"]), is_draft=is_draft)
         history.append({"url": news["link"], "title": news["title"]})
         save_history(history)
     except Exception as e:
