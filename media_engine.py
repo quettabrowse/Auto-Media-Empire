@@ -17,7 +17,6 @@ RSS_FEEDS = [
 ]
 
 def is_duplicate(url, title, history):
-    """লিংক + শিরোনামের মিল (65%+) দুটোই চেক করে ডুপ্লিকেট আটকায়"""
     norm_title = title.lower().strip()
     for item in history:
         if isinstance(item, str):
@@ -31,18 +30,37 @@ def is_duplicate(url, title, history):
                 return True
     return False
 
+def search_internet_context(query):
+    """ইন্টারনেট থেকে টপিকটির বাড়তি তথ্য ও পটভূমি (DuckDuckGo ফ্রি সার্চ)"""
+    try:
+        url = f"https://html.duckduckgo.com/html/?q={urllib.parse.quote(query)}"
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}, timeout=15)
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            snippets = [s.get_text(" ", strip=True) for s in soup.select(".result__snippet")[:4]]
+            if snippets:
+                log_trace("Web-Search", "DuckDuckGo", "✅ OK", f"{len(snippets)} results")
+                return "\n- ".join(snippets)
+    except Exception as e:
+        log_trace("Web-Search", "DuckDuckGo", "⚠️ Skip", str(e)[:35])
+    return ""
+
 def fetch_latest_news(history):
     for feed_url in RSS_FEEDS:
         try:
             feed = feedparser.parse(feed_url)
-            for entry in feed.entries[:6]:
+            for entry in feed.entries[:8]:
                 link = entry.get("link", "")
                 title = entry.get("title", "")
+                # LIVE Updates ধরনের ছোট খবর বাদ দেওয়া
+                if "live update" in title.lower() or "live blog" in title.lower():
+                    continue
                 if link and not is_duplicate(link, title, history):
                     full_text = fetch_full_article(link, entry.get("summary", ""))
-                    if len(full_text) > 350:
+                    if len(full_text) > 400:
                         log_trace("Source", feed_url.split("/")[2], "✅ Found", title[:35])
-                        return {"title": title, "link": link, "content": full_text}
+                        extra_web = search_internet_context(title)
+                        return {"title": title, "link": link, "content": full_text, "extra_web": extra_web}
         except Exception as e:
             log_trace("Source", feed_url.split("/")[2], "❌ ERR", str(e)[:35])
     return None
@@ -50,7 +68,7 @@ def fetch_latest_news(history):
 def fetch_full_article(url, fallback_summary=""):
     try:
         r = requests.get(f"https://r.jina.ai/{url}", headers={"Accept": "text/plain"}, timeout=20)
-        if r.status_code == 200 and len(r.text) > 400:
+        if r.status_code == 200 and len(r.text) > 450:
             return r.text[:6500]
     except Exception:
         pass
@@ -60,7 +78,7 @@ def fetch_full_article(url, fallback_summary=""):
             soup = BeautifulSoup(r.text, "html.parser")
             paras = [p.get_text(" ", strip=True) for p in soup.find_all("p") if len(p.get_text()) > 40]
             text = "\n".join(paras)
-            if len(text) > 300:
+            if len(text) > 350:
                 return text[:6500]
     except Exception:
         pass
@@ -69,7 +87,6 @@ def fetch_full_article(url, fallback_summary=""):
 def get_image_candidates(keyword, ai_image_prompt):
     candidates = []
 
-    # 1. Pixabay
     pixabay_key = os.getenv("PIXABAY_API_KEY")
     if pixabay_key:
         try:
@@ -80,7 +97,6 @@ def get_image_candidates(keyword, ai_image_prompt):
         except Exception as e:
             log_trace("Image", "Pixabay", "❌ ERR", str(e)[:35])
 
-    # 2. Wikimedia Commons (বৈধ লাইসেন্স ফিল্টার)
     try:
         wm_url = (
             "https://commons.wikimedia.org/w/api.php?action=query&generator=search"
@@ -99,7 +115,6 @@ def get_image_candidates(keyword, ai_image_prompt):
     except Exception as e:
         log_trace("Image", "Wikimedia", "❌ ERR", str(e)[:35])
 
-    # 3. শেষ ব্যাকআপ: Pollinations AI
     clean_prompt = urllib.parse.quote(f"Editorial news photography, realistic, high resolution, {ai_image_prompt}, no text, no watermark")
     pollinations_url = f"https://image.pollinations.ai/prompt/{clean_prompt}?width=1200&height=675&nologo=true"
     candidates.append((pollinations_url, "ছবি: AI দিয়ে তৈরি (প্রতীকী)"))
@@ -107,7 +122,6 @@ def get_image_candidates(keyword, ai_image_prompt):
     return candidates
 
 def save_and_push_image_to_github(image_url):
-    """ছবি ডাউনলোড করে GitHub-এর images/ ফোল্ডারে সেভ ও পুশ করে স্থায়ী Raw লিংক দেয়"""
     try:
         os.makedirs("images", exist_ok=True)
         filename = f"news_{int(time.time())}.jpg"
@@ -121,7 +135,6 @@ def save_and_push_image_to_github(image_url):
         with open(filepath, "wb") as f:
             f.write(r.content)
 
-        # GitHub-এ সাথে সাথে পুশ করা যাতে Blogger ও Facebook লিংকটি পায়
         subprocess.run(["git", "config", "--global", "user.name", "Auto-Media-Bot"], check=False)
         subprocess.run(["git", "config", "--global", "user.email", "bot@users.noreply.github.com"], check=False)
         subprocess.run(["git", "add", filepath], check=True)
@@ -136,4 +149,4 @@ def save_and_push_image_to_github(image_url):
     except Exception as e:
         log_trace("GitHub-Img", "Push", "⚠️ Fallback URL", str(e)[:40])
         return image_url
-      
+                                 
