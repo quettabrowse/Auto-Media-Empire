@@ -12,9 +12,9 @@ def log_trace(step, provider, status, detail=""):
     TRACE_LOGS.append(msg)
 
 def get_trace_summary():
-    return "\n".join(TRACE_LOGS[-28:])
+    return "\n".join(TRACE_LOGS[-30:])
 
-def call_openai_compatible(base_url, api_key, model, system_prompt, user_prompt, step_name, provider_name, max_tokens=3000, temperature=0.7, allow_keyless=False):
+def call_openai_compatible(base_url, api_key, model, system_prompt, user_prompt, step_name, provider_name, max_tokens=3500, temperature=0.7, allow_keyless=False):
     if not api_key and not allow_keyless:
         return None
     headers = {"Content-Type": "application/json"}
@@ -30,7 +30,7 @@ def call_openai_compatible(base_url, api_key, model, system_prompt, user_prompt,
         "temperature": temperature
     }
     try:
-        r = requests.post(f"{base_url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=50)
+        r = requests.post(f"{base_url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=55)
         if r.status_code == 200:
             content = r.json()["choices"][0]["message"]["content"].strip()
             log_trace(step_name, f"{provider_name}/{model}", "✅ OK")
@@ -43,7 +43,7 @@ def call_openai_compatible(base_url, api_key, model, system_prompt, user_prompt,
 def call_gemini(system_prompt, user_prompt, step_name, temperature=0.75):
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        return None
+        return None, None
     models = [
         "gemini-4-hydrogen",
         "gemini-3.8-flash",
@@ -59,15 +59,15 @@ def call_gemini(system_prompt, user_prompt, step_name, temperature=0.75):
             "generationConfig": {"temperature": temperature}
         }
         try:
-            r = requests.post(url, json=payload, timeout=55)
+            r = requests.post(url, json=payload, timeout=60)
             if r.status_code == 200:
                 text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
                 log_trace(step_name, f"Gemini/{m}", "✅ OK")
-                return text
+                return text, f"Gemini/{m}"
             log_trace(step_name, f"Gemini/{m}", "❌ FAIL", f"HTTP {r.status_code}")
         except Exception as e:
             log_trace(step_name, f"Gemini/{m}", "❌ ERR", str(e)[:45])
-    return None
+    return None, None
 
 def call_cloudflare_text(system_prompt, user_prompt, step_name, model="@cf/meta/llama-3.3-70b-instruct-fp8-fast"):
     acc_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
@@ -121,13 +121,15 @@ def call_cohere(system_prompt, user_prompt, step_name):
 def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.7):
     for p in chain:
         name = p["name"]
-        res = None
+        res, exact_name = None, f"{name}/{p.get('model', 'auto')}"
         if name == "gemini":
-            res = call_gemini(system_prompt, user_prompt, step_name, temperature)
+            res, exact_name = call_gemini(system_prompt, user_prompt, step_name, temperature)
         elif name == "cloudflare":
             res = call_cloudflare_text(system_prompt, user_prompt, step_name, p.get("model", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"))
+            exact_name = "Cloudflare/Llama-3.3"
         elif name == "cohere":
             res = call_cohere(system_prompt, user_prompt, step_name)
+            exact_name = "Cohere/Command-A"
         else:
             api_key = os.getenv(p["key_env"]) if p.get("key_env") else None
             res = call_openai_compatible(
@@ -135,11 +137,11 @@ def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.7):
                 step_name, name, temperature=temperature, allow_keyless=p.get("keyless", False)
             )
         if res:
-            return res, f"{name} ({p.get('model', 'auto')})"
+            return res, exact_name
     return None, "NONE"
 
 def vision_check(image_url, title, caption):
-    """ভিশন সুপার-চেকার: Z.ai -> Gemini Vision"""
+    """ভিশন সুপার-চেকার: Gemini Vision আগে, ব্যাকআপে Z.ai Vision"""
     prompt = (
         f"Bengali News Title: {title}\nFacebook Caption: {caption}\n"
         "Inspect this image carefully:\n"
@@ -147,31 +149,7 @@ def vision_check(image_url, title, caption):
         "2. Does it genuinely match the news topic?\n"
         'Reply strictly in JSON: {"status": "PASS" or "REJECT", "reason": "short reason"}'
     )
-    zai_key = os.getenv("ZAI_API_KEY")
-    if zai_key and image_url.startswith("http"):
-        try:
-            headers = {"Authorization": f"Bearer {zai_key}", "Content-Type": "application/json"}
-            payload = {
-                "model": "glm-4.6v-flash",
-                "messages": [{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {"type": "image_url", "image_url": {"url": image_url}}
-                    ]
-                }]
-            }
-            r = requests.post("https://api.z.ai/api/paas/v4/chat/completions", headers=headers, json=payload, timeout=40)
-            if r.status_code == 200:
-                ans = extract_json(r.json()["choices"][0]["message"]["content"])
-                if ans:
-                    ok = ans.get("status", "").upper() == "PASS"
-                    log_trace("Vision", "Z.ai/glm-4.6v-flash", "✅ PASS" if ok else "⚠️ REJECT", ans.get("reason", ""))
-                    return ok, "Z.ai Vision", ans.get("reason", "")
-            log_trace("Vision", "Z.ai/glm-4.6v-flash", "❌ FAIL", f"HTTP {r.status_code}")
-        except Exception as e:
-            log_trace("Vision", "Z.ai/glm-4.6v-flash", "❌ ERR", str(e)[:40])
-
+    # 1. Gemini Vision (আগে)
     gemini_key = os.getenv("GEMINI_API_KEY")
     if gemini_key and image_url.startswith("http"):
         try:
@@ -197,6 +175,32 @@ def vision_check(image_url, title, caption):
         except Exception as e:
             log_trace("Vision", "Gemini-Vision", "❌ ERR", str(e)[:40])
 
+    # 2. ব্যাকআপ: Z.ai Vision
+    zai_key = os.getenv("ZAI_API_KEY")
+    if zai_key and image_url.startswith("http"):
+        try:
+            headers = {"Authorization": f"Bearer {zai_key}", "Content-Type": "application/json"}
+            payload = {
+                "model": "glm-4.6v-flash",
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": image_url}}
+                    ]
+                }]
+            }
+            r = requests.post("https://api.z.ai/api/paas/v4/chat/completions", headers=headers, json=payload, timeout=40)
+            if r.status_code == 200:
+                ans = extract_json(r.json()["choices"][0]["message"]["content"])
+                if ans:
+                    ok = ans.get("status", "").upper() == "PASS"
+                    log_trace("Vision", "Z.ai/glm-4.6v-flash", "✅ PASS" if ok else "⚠️ REJECT", ans.get("reason", ""))
+                    return ok, "Z.ai Vision", ans.get("reason", "")
+            log_trace("Vision", "Z.ai/glm-4.6v-flash", "❌ FAIL", f"HTTP {r.status_code}")
+        except Exception as e:
+            log_trace("Vision", "Z.ai/glm-4.6v-flash", "❌ ERR", str(e)[:40])
+
     return False, "None", "Vision AI unavailable"
 
 def extract_json(text):
@@ -215,4 +219,4 @@ def extract_json(text):
             return json.loads(fixed)
         except Exception:
             return None
-                           
+    
