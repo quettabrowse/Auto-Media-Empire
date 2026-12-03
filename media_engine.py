@@ -1,5 +1,6 @@
 import os
 import time
+import base64
 import subprocess
 import urllib.parse
 from difflib import SequenceMatcher
@@ -8,12 +9,13 @@ import feedparser
 from bs4 import BeautifulSoup
 from ai_engine import log_trace
 
+# শুধু Technology, AI, Science, Company Updates ও Popular Tech News
 RSS_FEEDS = [
-    "https://feeds.feedburner.com/ndtvnews-top-stories",
     "https://www.theverge.com/rss/index.xml",
     "https://techcrunch.com/feed/",
     "https://www.sciencedaily.com/rss/top/science.xml",
-    "https://www.espncricinfo.com/rss/content/story/feeds/0.xml"
+    "https://www.wired.com/feed/rss",
+    "https://feeds.feedburner.com/gadgets360-latest"
 ]
 
 def is_duplicate(url, title, history):
@@ -31,7 +33,7 @@ def is_duplicate(url, title, history):
     return False
 
 def search_internet_context(query):
-    """ইন্টারনেট থেকে টপিকটির বাড়তি তথ্য ও পটভূমি (DuckDuckGo ফ্রি সার্চ)"""
+    """টপিকটির বাড়তি তথ্য ও প্রমাণ খোঁজা (DuckDuckGo ফ্রি সার্চ)"""
     try:
         url = f"https://html.duckduckgo.com/html/?q={urllib.parse.quote(query)}"
         r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}, timeout=15)
@@ -52,7 +54,6 @@ def fetch_latest_news(history):
             for entry in feed.entries[:8]:
                 link = entry.get("link", "")
                 title = entry.get("title", "")
-                # LIVE Updates ধরনের ছোট খবর বাদ দেওয়া
                 if "live update" in title.lower() or "live blog" in title.lower():
                     continue
                 if link and not is_duplicate(link, title, history):
@@ -84,7 +85,8 @@ def fetch_full_article(url, fallback_summary=""):
         pass
     return fallback_summary
 
-def get_image_candidates(keyword, ai_image_prompt):
+def get_stock_image_candidates(keyword):
+    """ধাপ ১: Pixabay ও Wikimedia থেকে সর্বোচ্চ ২টি আসল ছবি খোঁজা"""
     candidates = []
 
     pixabay_key = os.getenv("PIXABAY_API_KEY")
@@ -92,8 +94,8 @@ def get_image_candidates(keyword, ai_image_prompt):
         try:
             url = f"https://pixabay.com/api/?key={pixabay_key}&q={urllib.parse.quote(keyword)}&image_type=photo&orientation=horizontal&per_page=3"
             hits = requests.get(url, timeout=15).json().get("hits", [])
-            for h in hits[:2]:
-                candidates.append((h["largeImageURL"], f"ছবি: {h.get('user', 'Pixabay')} / Pixabay (CC0)"))
+            if hits:
+                candidates.append((hits[0]["largeImageURL"], f"ছবি: {hits[0].get('user', 'Pixabay')} / Pixabay (CC0)"))
         except Exception as e:
             log_trace("Image", "Pixabay", "❌ ERR", str(e)[:35])
 
@@ -115,38 +117,70 @@ def get_image_candidates(keyword, ai_image_prompt):
     except Exception as e:
         log_trace("Image", "Wikimedia", "❌ ERR", str(e)[:35])
 
-    clean_prompt = urllib.parse.quote(f"Editorial news photography, realistic, high resolution, {ai_image_prompt}, no text, no watermark")
-    pollinations_url = f"https://image.pollinations.ai/prompt/{clean_prompt}?width=1200&height=675&nologo=true"
-    candidates.append((pollinations_url, "ছবি: AI দিয়ে তৈরি (প্রতীকী)"))
+    return candidates[:2]
 
-    return candidates
+def _push_bytes_to_github(img_bytes, prefix="news"):
+    os.makedirs("images", exist_ok=True)
+    filename = f"{prefix}_{int(time.time())}.jpg"
+    filepath = os.path.join("images", filename)
+    with open(filepath, "wb") as f:
+        f.write(img_bytes)
+
+    subprocess.run(["git", "config", "--global", "user.name", "Auto-Media-Bot"], check=False)
+    subprocess.run(["git", "config", "--global", "user.email", "bot@users.noreply.github.com"], check=False)
+    subprocess.run(["git", "add", filepath], check=True)
+    subprocess.run(["git", "commit", "-m", f"Add image {filename} [skip ci]"], check=True)
+    subprocess.run(["git", "push"], check=True)
+
+    repo = os.getenv("GITHUB_REPOSITORY", "quettabrowse/Auto-Media-Empire")
+    raw_url = f"https://raw.githubusercontent.com/{repo}/main/images/{filename}"
+    log_trace("GitHub-Img", "Push", "✅ OK", filename)
+    time.sleep(3)
+    return raw_url
 
 def save_and_push_image_to_github(image_url):
     try:
-        os.makedirs("images", exist_ok=True)
-        filename = f"news_{int(time.time())}.jpg"
-        filepath = os.path.join("images", filename)
-
         r = requests.get(image_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=25)
-        if r.status_code != 200 or len(r.content) < 5000:
+        if r.status_code != 200 or len(r.content) < 4000:
             log_trace("GitHub-Img", "Download", "❌ FAIL", f"HTTP {r.status_code}")
             return image_url
-
-        with open(filepath, "wb") as f:
-            f.write(r.content)
-
-        subprocess.run(["git", "config", "--global", "user.name", "Auto-Media-Bot"], check=False)
-        subprocess.run(["git", "config", "--global", "user.email", "bot@users.noreply.github.com"], check=False)
-        subprocess.run(["git", "add", filepath], check=True)
-        subprocess.run(["git", "commit", "-m", f"Add news image {filename}"], check=True)
-        subprocess.run(["git", "push"], check=True)
-
-        repo = os.getenv("GITHUB_REPOSITORY", "quettabrowse/Auto-Media-Empire")
-        raw_url = f"https://raw.githubusercontent.com/{repo}/main/images/{filename}"
-        log_trace("GitHub-Img", "Push", "✅ OK", filename)
-        time.sleep(3)
-        return raw_url
+        return _push_bytes_to_github(r.content, prefix="news")
     except Exception as e:
         log_trace("GitHub-Img", "Push", "⚠️ Fallback URL", str(e)[:40])
         return image_url
-                                 
+
+def generate_cloudflare_image(ai_prompt):
+    """ধাপ ২: ২টি স্টক ছবি ফেল করলে Cloudflare AI দিয়ে ওয়াটারমার্ক-ছাড়া ছবি বানানো"""
+    acc_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    token = os.getenv("CLOUDFLARE_API_TOKEN")
+    if not acc_id or not token:
+        return None
+
+    clean_prompt = f"Editorial tech and science news photography, ultra realistic, clean lighting, {ai_prompt}, no text, no watermark"
+    models = ["@cf/black-forest-labs/flux-1-schnell", "@cf/stabilityai/stable-diffusion-xl-base-1.0"]
+
+    for m in models:
+        try:
+            url = f"https://api.cloudflare.com/client/v4/accounts/{acc_id}/ai/run/{m}"
+            headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+            r = requests.post(url, headers=headers, json={"prompt": clean_prompt}, timeout=55)
+            if r.status_code == 200:
+                ctype = r.headers.get("Content-Type", "")
+                if "application/json" in ctype:
+                    b64 = r.json().get("result", {}).get("image")
+                    if b64:
+                        log_trace("AI-Image", f"Cloudflare/{m.split('/')[-1]}", "✅ OK")
+                        return _push_bytes_to_github(base64.b64decode(b64), prefix="cf_ai")
+                elif len(r.content) > 5000:
+                    log_trace("AI-Image", f"Cloudflare/{m.split('/')[-1]}", "✅ OK")
+                    return _push_bytes_to_github(r.content, prefix="cf_ai")
+            log_trace("AI-Image", f"Cloudflare/{m.split('/')[-1]}", "❌ FAIL", f"HTTP {r.status_code}")
+        except Exception as e:
+            log_trace("AI-Image", "Cloudflare", "❌ ERR", str(e)[:40])
+    return None
+
+def get_pollinations_url(ai_prompt):
+    """ধাপ ৩: শেষ ব্যাকআপ Pollinations AI"""
+    clean_prompt = urllib.parse.quote(f"Editorial news photography, realistic, high resolution, {ai_prompt}, no text, no watermark")
+    return f"https://image.pollinations.ai/prompt/{clean_prompt}?width=1200&height=675&nologo=true"
+                    
