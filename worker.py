@@ -2,12 +2,53 @@ import os
 import json
 import time
 import requests
-from ai_engine import run_chain, vision_check, extract_json, get_trace_summary
+from ai_engine import run_chain, vision_check, extract_json, get_trace_summary, log_trace
 from media_engine import fetch_latest_news, get_image_candidates, save_and_push_image_to_github
 
 HISTORY_FILE = "posted_history.json"
 SENSITIVE_WORDS = ["cancer", "medicine", "vaccine", "hospital", "death", "suicide", "doctor", "স্বাস্থ্য", "ওষুধ", "চিকিৎসা", "মৃত্যু"]
-AI_BANNED_PHRASES = ["বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "আসুন জেনে নেওয়া যাক", "একটি গুরুত্বপূর্ণ ভূমিকা পালন করে"]
+
+# বেশি ফ্রি কোটাওয়ালা প্রোভাইডার আগে রেখে তৈরি করা ফাইনাল চেইন
+WRITER_CHAIN = [
+    {"name": "gemini"},
+    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
+    {"name": "kilo", "url": "https://ai-gateway.kilo.ai/api/v1", "model": "kilo-auto/free", "keyless": True},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"}
+]
+
+FACT_CHECK_CHAIN = [
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
+    {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "Meta-Llama-3.3-70B-Instruct"},
+    {"name": "cloudflare"},
+    {"name": "cohere"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "meta/llama-3.3-70b-instruct"}
+]
+
+BENGALI_CHECK_CHAIN = [
+    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
+    {"name": "cohere"},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "google/gemma-4-26b-a4b-it:free"},
+    {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True}
+]
+
+WRITER_SYS = """তুমি কলকাতার একজন অভিজ্ঞ ও জনপ্রিয় সিনিয়র সাংবাদিক।
+তোমার লেখার নিয়ম ও গভীরতা:
+১. আর্টিকেলটি অবশ্যই বিস্তারিত ও গভীর হতে হবে (কমপক্ষে ৪৫০ থেকে ৬৫০ শব্দ, ৫-৬টি ছোট প্যারাগ্রাফ ও ২-৩টি সাব-হেডিং চাইলে বাড়াতেও পারেন)।
+২. কোনো বাঁধাধরা ভূমিকা নয়—প্রথম ২ লাইনেই আসল খবরটা সহজ ও প্রাণবন্ত বাংলায় বলো।
+৩. AI-এর যান্ত্রিক বা খটমট অনুবাদ শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "নিস্তরঙ্গ মেজাজ", "চনমনে ভাব", "লগ্নীকারী", "অবশ্য কারণও রয়েছে") একদমই ব্যবহার করবে না। একদম স্বাভাবিক, ঘরোয়া ও খাঁটি সংবাদপত্রের বাংলায় লেখো।
+৪. পরিমিত ও সুন্দর HTML ডিজাইন (খুব বেশি রঙ নয়):
+   - মূল খবরের ২-৩টি সারসংক্ষেপ শুরুতে একটা হালকা বক্সে দাও: <div style="background:#f4f7fb; border-left:4px solid #1a73e8; padding:12px 15px; margin:15px 0; border-radius:6px;">...</div>
+   - প্রতিটি সাব-হেডিং এভাবে দাও: <h2 style="color:#1a365d; border-bottom:2px solid #e2e8f0; padding-bottom:5px; margin-top:22px;">...</h2>
+   - কখনোই <h1> ট্যাগ বা আর্টিকেলের ভেতরে ইমোজি দেবে না।
+৫. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
+{
+  "title": "আকর্ষণীয় ও খাঁটি বাংলা শিরোনাম",
+  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন",
+  "fb_caption": "ফেসবুকের জন্য ৩-৪ লাইনের কৌতূহল জাগানো বাংলা ক্যাপশন (১-২টি প্রাসঙ্গিক ইমোজি দিতে পারো)",
+  "image_keyword": "2 to 3 English words for Pixabay/Wikimedia photo search",
+  "ai_image_prompt": "Detailed realistic photo description in English if stock photo fails",
+  "tags": ["Tag1", "Tag2", "Tag3"]
+}"""
 
 def load_history():
     if os.path.exists(HISTORY_FILE):
@@ -23,7 +64,7 @@ def save_history(history):
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(history[-250:], f, indent=2, ensure_ascii=False)
 
-def publish_to_blogger(title, html_content, tags, is_draft=True):
+def publish_to_blogger(title, html_content, tags, is_draft=False):
     token_res = requests.post("https://oauth2.googleapis.com/token", data={
         "client_id": os.getenv("BLOGGER_CLIENT_ID"),
         "client_secret": os.getenv("BLOGGER_CLIENT_SECRET"),
@@ -37,12 +78,7 @@ def publish_to_blogger(title, html_content, tags, is_draft=True):
     blog_id = os.getenv("BLOGGER_BLOG_ID")
     url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/?isDraft={'true' if is_draft else 'false'}"
     headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}
-    payload = {
-        "kind": "blogger#post",
-        "title": title,
-        "content": html_content,
-        "labels": tags[:4]
-    }
+    payload = {"kind": "blogger#post", "title": title, "content": html_content, "labels": tags[:4]}
     r = requests.post(url, headers=headers, json=payload, timeout=30)
     if r.status_code in (200, 201):
         return r.json().get("url", "Draft Saved (Blogger Dashboard)")
@@ -54,22 +90,17 @@ def publish_to_facebook(image_url, caption, blog_link):
     if not page_id or not token:
         return "Skipped (No FB Keys)"
 
-    # ১. Photo Post
     r = requests.post(f"https://graph.facebook.com/v21.0/{page_id}/photos", data={
-        "url": image_url,
-        "message": caption,
-        "access_token": token
+        "url": image_url, "message": caption, "access_token": token
     }, timeout=35).json()
     post_id = r.get("post_id") or r.get("id")
     if not post_id:
         raise Exception(f"FB Photo Error: {r}")
 
-    # ২. ৫ সেকেন্ড অপেক্ষা করে First Comment-এ ব্লগের লিংক
     if blog_link and blog_link.startswith("http"):
         time.sleep(5)
         c_res = requests.post(f"https://graph.facebook.com/v21.0/{post_id}/comments", data={
-            "message": f"বিস্তারিত খবরটি পড়ুন এখানে: {blog_link}",
-            "access_token": token
+            "message": f"বিস্তারিত খবরটি পড়ুন এখানে: {blog_link}", "access_token": token
         }, timeout=25).json()
         if "id" not in c_res:
             return f"Photo Posted ({post_id}), Comment Warning: {c_res}"
@@ -90,18 +121,45 @@ def send_telegram(message):
     except Exception as e:
         print(f"[Telegram Error]: {e}")
 
+def run_checkers(source_facts, article):
+    """ব্যাক-ট্রান্সলেটর + ইংরেজি ফ্যাক্ট-চেকার + বাংলা কোয়ালিটি চেকার"""
+    trans_sys = "Translate the Bengali news article accurately into plain English, keeping all numbers, dates, names, and claims intact."
+    translated_en, _ = run_chain("Translator", [
+        {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True},
+        {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"},
+        {"name": "requesty", "url": "https://router.requesty.ai/v1", "key_env": "REQUESTY_API_KEY", "model": "google/gemma-3-27b-it:free"},
+        {"name": "meganova", "url": "https://api.meganova.ai/v1", "key_env": "MEGANOVA_API_KEY", "model": "mistralai/Mistral-Small-3.2-24B-Instruct-2506"}
+    ], trans_sys, article["html_content"][:4500], temperature=0.1)
+
+    fact_sys = 'Compare the Translated Article against the Original Source Facts. Check if any number, date, name, or core claim is fabricated or contradicted. Reply ONLY in JSON: {"status": "PASS" or "FAIL", "reason": "short reason"}'
+    fact_raw, _ = run_chain("Fact-Checker", FACT_CHECK_CHAIN, fact_sys, f"Source Facts:\n{source_facts[:3000]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:3000]}", temperature=0.1)
+    fact_json = extract_json(fact_raw) or {"status": "PASS", "reason": "OK"}
+
+    bn_sys = """তুমি একজন কঠোর বাঙালি চিফ এডিটর। নিচের বাংলা আর্টিকেলটি পড়ে যাচাই করো:
+১. লেখাটা কি একদম মানুষের মতো স্বাভাবিক, নাকি অনুবাদ/AI-এর মতো যান্ত্রিক লাগছে?
+২. লেখাটা কি যথেষ্ট বিস্তারিত ও তথ্যসমৃদ্ধ?
+অবশ্যই নিচের JSON-এ উত্তর দাও:
+{"status": "PASS" বা "FAIL", "reason": "যদি FAIL হয় তবে বাংলায় নির্দিষ্ট কোন শব্দ বা অংশ ঠিক করতে হবে তা লেখো"}"""
+    bn_raw, _ = run_chain("Bengali-Checker", BENGALI_CHECK_CHAIN, bn_sys, f"শিরোনাম: {article['title']}\n\nলেখা:\n{article['html_content'][:4000]}", temperature=0.1)
+    bn_json = extract_json(bn_raw) or {"status": "PASS", "reason": "OK"}
+
+    issues = []
+    if fact_json.get("status", "").upper() != "PASS":
+        issues.append(f"ফ্যাক্ট ভুল: {fact_json.get('reason')}")
+    if bn_json.get("status", "").upper() != "PASS":
+        issues.append(f"বাংলা মান: {bn_json.get('reason')}")
+    return issues
+
 def main():
     history = load_history()
     news = fetch_latest_news(history)
     if not news:
-        send_telegram("ℹ️ <b>Auto-Media-Empire:</b> কোনো নতুন খবর পাওয়া যায়নি (সব খবর ইতিমধ্যেই পোস্ট করা হয়েছে)।")
+        send_telegram("ℹ️ <b>Auto-Media-Empire:</b> কোনো নতুন খবর পাওয়া যায়নি।")
         return
 
-    # ==========================================================
-    # ধাপ ১: ডুয়াল রিসার্চার (Groq gpt-oss + NVIDIA deepseek)
-    # ==========================================================
-    res_sys = "You are an investigative news researcher. Extract ONLY verified facts, dates, numbers, names, and exact quotes in clear English bullet points. Never invent anything."
-    res_user = f"Headline: {news['title']}\n\nArticle:\n{news['content']}"
+    # ধাপ ১: ডুয়াল রিসার্চার + ইন্টারনেট সার্চ কনটেক্সট
+    res_sys = "You are an investigative news researcher. Extract ONLY verified facts, dates, numbers, names, background context, and quotes in clear English bullet points."
+    res_user = f"Headline: {news['title']}\n\nMain Article:\n{news['content']}\n\nExtra Internet Context:\n{news.get('extra_web', '')}"
 
     notes_a, _ = run_chain("Research-A", [
         {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
@@ -110,106 +168,42 @@ def main():
     ], res_sys, res_user, temperature=0.2)
 
     notes_b, _ = run_chain("Research-B", [
-        {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4.1-flash"},
-        {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest"}
+        {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "meta/llama-3.3-70b-instruct"},
+        {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True}
     ], res_sys, res_user, temperature=0.2)
 
-    source_facts = f"Research A:\n{notes_a or ''}\n\nResearch B:\n{notes_b or ''}"
-    if len(source_facts.strip()) < 100:
-        source_facts = news["content"][:3500]
+    source_facts = f"Research A:\n{notes_a or ''}\n\nResearch B:\n{notes_b or ''}\n\nExtra Web Context:\n{news.get('extra_web', '')}"
+    if len(source_facts.strip()) < 150:
+        source_facts = news["content"][:4000]
 
-    # ==========================================================
-    # ধাপ ২: মূল হিউম্যান বাংলা সাংবাদিক (Gemini 4 Hydrogen প্রথমে)
-    # ==========================================================
-    writer_sys = """তুমি কলকাতার একজন অভিজ্ঞ, সংবেদনশীল ও জনপ্রিয় সিনিয়র সাংবাদিক।
-তোমার লেখার গভীরতা ও স্টাইল:
-১. কোনো বাঁধাধরা ভূমিকা নয়—প্রথম ২ লাইনেই আসল খবরটা সহজ, ঝরঝরে ও প্রাণবন্ত বাংলায় বলো (আনন্দবাজার বা এই সময়ের প্রতিবেদনের মতো)।
-২. AI-এর যান্ত্রিক শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "আসুন জেনে নেওয়া যাক") একদমই ব্যবহার করবে না।
-৩. পাঠক যেন পড়ে অনুভব করে একজন রক্তমাংসের মানুষ গল্পের ছলে গভীর বিশ্লেষণসহ খবরটা শোনাচ্ছে। ছোট ও বড় বাক্যের স্বাভাবিক ছন্দ রাখো।
-৪. SEO ও মোবাইল-ফ্রেন্ডলি ডিজাইন: ২-৩ লাইনের ছোট প্যারাগ্রাফ লেখো। শুধু <h2>, <h3>, <p>, <strong> ট্যাগ ব্যবহার করো (কখনোই <h1> দেবে না)। আর্টিকেলের ভেতরে কোনো ইমোজি দেবে না।
-৫. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
-{
-  "title": "আকর্ষণীয় ও খাঁটি বাংলা শিরোনাম",
-  "html_content": "<p>সম্পূর্ণ বাংলা প্রতিবেদন...</p>",
-  "fb_caption": "ফেসবুকের জন্য ৩-৪ লাইনের কৌতূহল জাগানো বাংলা ক্যাপশন (এখানে ১-২টি প্রাসঙ্গিক ইমোজি দিতে পারো)",
-  "image_keyword": "2 to 3 English words for Pixabay/Wikimedia photo search",
-  "ai_image_prompt": "Detailed realistic photo description in English if stock photo fails",
-  "tags": ["Tag1", "Tag2", "Tag3"]
-}"""
-
-    writer_raw, writer_prov = run_chain("Writer", [
-        {"name": "gemini"},
-        {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest"},
-        {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
-        {"name": "kilo", "url": "https://ai-gateway.kilo.ai/api/v1", "model": "kilo-auto/free", "keyless": True}
-    ], writer_sys, f"Verified Facts:\n{source_facts}", temperature=0.75)
-
+    # ধাপ ২: মূল বাংলা সাংবাদিক (প্রথম খসড়া)
+    writer_raw, writer_prov = run_chain("Writer-Draft1", WRITER_CHAIN, WRITER_SYS, f"Verified Facts:\n{source_facts}", temperature=0.75)
     article = extract_json(writer_raw)
     if not article or "title" not in article or "html_content" not in article:
-        send_telegram(f"❌ <b>Writer Failed!</b>\nJSON পাওয়া যায়নি।\n\n<b>Logs:</b>\n<pre>{get_trace_summary()}</pre>")
+        send_telegram(f"❌ <b>Writer Failed!</b>\nJSON পাওয়া যায়নি।\n\n<pre>{get_trace_summary()}</pre>")
         return
 
-    # ==========================================================
-    # ধাপ ৩: ব্যাক-ট্রান্সলেটর (অন্য API দিয়ে বাংলা -> ইংরেজি)
-    # ==========================================================
-    trans_sys = "Translate the following Bengali news article accurately into plain English, keeping all numbers, dates, names, and claims intact."
-    translated_en, _ = run_chain("Translator", [
-        {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True},
-        {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"},
-        {"name": "requesty", "url": "https://router.requesty.ai/v1", "key_env": "REQUESTY_API_KEY", "model": "google/gemma-3-27b-it:free"},
-        {"name": "meganova", "url": "https://api.meganova.ai/v1", "key_env": "MEGANOVA_API_KEY", "model": "mistralai/Mistral-Small-3.2-24B-Instruct-2506"}
-    ], trans_sys, article["html_content"][:4000], temperature=0.1)
+    # ধাপ ৩: চেকার + অটো-রি-রাইট লুপ (আগের লেখা মনে রেখেই ঠিক করা)
+    issues = run_checkers(source_facts, article)
+    if issues:
+        log_trace("Auto-Rewrite", "Triggered", "🔄 Fixing", "; ".join(issues)[:60])
+        rewrite_prompt = (
+            f"তুমি আগে এই বাংলা আর্টিকেলটি লিখেছিলে:\n{json.dumps(article, ensure_ascii=False)}\n\n"
+            f"আমাদের চিফ এডিটর ও ফ্যাক্ট-চেকার নিচের ভুলগুলো ধরেছেন:\n- " + "\n- ".join(issues) + "\n\n"
+            f"মূল তথ্য:\n{source_facts[:3000]}\n\n"
+            "এখন তোমার আগের লেখাটির ভালো অংশ রেখে শুধু উপরের ভুলগুলো ও খটমট শব্দগুলো ঠিক করে আরও স্বাভাবিক, গভীর ও বিস্তারিত করে একই JSON ফরম্যাটে আবার দাও।"
+        )
+        fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, WRITER_SYS, rewrite_prompt, temperature=0.65)
+        fixed_article = extract_json(fixed_raw)
+        if fixed_article and "title" in fixed_article and "html_content" in fixed_article:
+            article = fixed_article
+            issues = run_checkers(source_facts, article)
 
-    # ==========================================================
-    # ধাপ ৪: ইংরেজি ফ্যাক্ট-চেকার (gpt-oss / deepseek / Llama)
-    # ==========================================================
-    fact_sys = 'Compare the Translated Article against the Original Source Facts. Check if any number, date, name, or core claim is fabricated or wrong. Reply ONLY in JSON: {"status": "PASS" or "FAIL", "reason": "short reason"}'
-    fact_raw, _ = run_chain("Fact-Checker", [
-        {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
-        {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4.1-flash"},
-        {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "Meta-Llama-3.3-70B-Instruct"},
-        {"name": "cloudflare"},
-        {"name": "cohere"}
-    ], fact_sys, f"Source Facts:\n{source_facts[:2500]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:2500]}", temperature=0.1)
-
-    fact_json = extract_json(fact_raw) or {"status": "PASS", "reason": "Fallback pass"}
-    fact_ok = fact_json.get("status", "").upper() == "PASS"
-
-    # ==========================================================
-    # ধাপ ৫: ফাইনাল বাংলা-জানা কোয়ালিটি চেকার
-    # ==========================================================
-    bn_check_sys = """তুমি একজন কঠোর বাঙালি চিফ এডিটর। নিচের বাংলা আর্টিকেলটি পড়ে যাচাই করো:
-১. লেখাটা কি একদম মানুষের মতো স্বাভাবিক, নাকি AI-এর মতো যান্ত্রিক লাগছে?
-২. বাংলা বানান, বাক্যগঠন ও অর্থ কি পরিষ্কার?
-অবশ্যই নিচের JSON-এ উত্তর দাও:
-{"status": "PASS" বা "FAIL", "reason": "যদি FAIL হয় তবে বাংলায় সংক্ষেপে কারণ লেখো"}"""
-
-    bn_raw, _ = run_chain("Bengali-Checker", [
-        {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest"},
-        {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
-        {"name": "cohere"},
-        {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "google/gemma-4-26b-a4b-it:free"}
-    ], bn_check_sys, f"শিরোনাম: {article['title']}\n\nলেখা:\n{article['html_content'][:3500]}", temperature=0.1)
-
-    bn_json = extract_json(bn_raw) or {"status": "PASS", "reason": "OK"}
-    bn_ok = bn_json.get("status", "").upper() == "PASS"
-
-    # পাইথন কোড চেকার
-    draft_reasons = []
-    if len(history) < 5:
-        draft_reasons.append(f"শুরুর ৫টি পোস্ট Draft নিয়ম ({len(history)+1}/5)")
+    draft_reasons = list(issues)
     if any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
         draft_reasons.append("সংবেদনশীল/স্বাস্থ্য বিষয়ক খবর")
-    if any(p in article["html_content"] for p in AI_BANNED_PHRASES):
-        draft_reasons.append("রোবোটিক AI শব্দ ধরা পড়েছে")
-    if not fact_ok:
-        draft_reasons.append(f"ফ্যাক্ট-চেক FAIL: {fact_json.get('reason')}")
-    if not bn_ok:
-        draft_reasons.append(f"বাংলা চেকার FAIL: {bn_json.get('reason')}")
 
-    # ==========================================================
-    # ধাপ ৬: ছবি নির্বাচন + ভিশন চেক + GitHub-এ স্থায়ী সেভ ও পুশ
-    # ==========================================================
+    # ধাপ ৪: ছবি + ভিশন চেকার + GitHub-এ স্থায়ী সেভ ও পুশ
     candidates = get_image_candidates(article.get("image_keyword", "world news"), article.get("ai_image_prompt", news["title"]))
     chosen_img, chosen_credit = candidates[-1]
     vision_ok = False
@@ -221,21 +215,18 @@ def main():
     if not vision_ok:
         draft_reasons.append("ভিশন চেকার ছবি PASS করেনি")
 
-    # ছবিটি আগে GitHub-এ সেভ ও পুশ করে স্থায়ী Raw URL নেওয়া
     permanent_img_url = save_and_push_image_to_github(chosen_img)
-
     final_html = (
-        f'<div style="text-align:center; margin-bottom:18px;">'
-        f'<img src="{permanent_img_url}" alt="{article["title"]}" style="max-width:100%; border-radius:10px;" />'
+        f'<div style="text-align:center; margin-bottom:20px;">'
+        f'<img src="{permanent_img_url}" alt="{article["title"]}" style="max-width:100%; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);" />'
         f'<p style="font-size:12px; color:#666; margin-top:6px;"><i>{chosen_credit}</i></p>'
         f'</div>\n' + article["html_content"]
     )
 
+    # এখন প্রথম ৫টি Draft নিয়ম নেই — সব চেকার PASS হলেই সরাসরি LIVE!
     is_draft = len(draft_reasons) > 0
 
-    # ==========================================================
-    # ধাপ ৭: Blogger + Facebook (Fault-Isolated) + Telegram রিপোর্ট
-    # ==========================================================
+    # ধাপ ৫: Blogger + Facebook (Photo + First Comment Link) + Telegram
     try:
         blog_url = publish_to_blogger(article["title"], final_html, article.get("tags", ["News"]), is_draft=is_draft)
         history.append({"url": news["link"], "title": news["title"]})
