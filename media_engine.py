@@ -3,13 +3,14 @@ import time
 import base64
 import subprocess
 import urllib.parse
+from datetime import datetime, timezone, timedelta
 from difflib import SequenceMatcher
 import requests
 import feedparser
 from bs4 import BeautifulSoup
 from ai_engine import log_trace
 
-# শুধু Technology, AI, Science, Company Updates ও Popular Tech News (সোর্সের নামসহ)
+# শুধু Technology, AI, Science, Company Updates ও Popular Tech News
 RSS_FEEDS = [
     ("The Verge", "https://www.theverge.com/rss/index.xml"),
     ("TechCrunch", "https://techcrunch.com/feed/"),
@@ -48,9 +49,10 @@ def search_internet_context(query, max_results=5):
     return ""
 
 def fetch_custom_topic_data(topic):
-    """Custom Mode: তোমার দেওয়া টপিক নিয়ে ইন্টারনেট থেকে তাজা তথ্য সংগ্রহ"""
+    """Custom Mode: তোমার দেওয়া টপিক নিয়ে বর্তমান সালের (IST) তাজা তথ্য সংগ্রহ"""
+    ist_year = datetime.now(timezone(timedelta(hours=5, minutes=30))).year
     log_trace("Mode", "Custom-Topic", "✅ Active", topic[:40])
-    web_data = search_internet_context(f"{topic} latest news details 2026", max_results=6)
+    web_data = search_internet_context(f"{topic} latest news details {ist_year}", max_results=6)
     return {
         "title": topic,
         "link": "",
@@ -105,10 +107,9 @@ def fetch_full_article(url, fallback_summary=""):
     return fallback_summary
 
 def get_stock_image_candidates(keyword):
-    """ধাপ ১: Openverse (ফ্রি কোটি কোটি ছবি) -> Pixabay -> Wikimedia Commons"""
+    """ধাপ ১: Openverse -> Pixabay -> Wikimedia Commons"""
     candidates = []
 
-    # 1. Openverse API (কোনো API Key লাগে না, CC0 / CC BY ফিল্টার)
     try:
         ov_url = f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(keyword)}&license_type=commercial&page_size=3"
         r = requests.get(ov_url, headers={"User-Agent": "AutoMediaEmpireBot/2.5"}, timeout=15)
@@ -123,7 +124,6 @@ def get_stock_image_candidates(keyword):
     except Exception as e:
         log_trace("Image", "Openverse", "⚠️ Skip", str(e)[:35])
 
-    # 2. Pixabay
     pixabay_key = os.getenv("PIXABAY_API_KEY")
     if pixabay_key:
         try:
@@ -134,7 +134,6 @@ def get_stock_image_candidates(keyword):
         except Exception as e:
             log_trace("Image", "Pixabay", "❌ ERR", str(e)[:35])
 
-    # 3. Wikimedia Commons (বৈধ লাইসেন্স ফিল্টার)
     try:
         wm_url = (
             "https://commons.wikimedia.org/w/api.php?action=query&generator=search"
@@ -186,13 +185,16 @@ def save_and_push_image_to_github(image_url):
         return image_url
 
 def generate_cloudflare_image(ai_prompt):
-    """ধাপ ২: স্টক ছবি না মিললে Cloudflare AI দিয়ে ওয়াটারমার্ক-ছাড়া ছবি বানানো"""
+    """ধাপ ২: Cloudflare AI (নেমপ্লেট ও লেখা সম্পূর্ণ নিষিদ্ধ করে পরিষ্কার ছবি বানানো)"""
     acc_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
     token = os.getenv("CLOUDFLARE_API_TOKEN")
     if not acc_id or not token:
         return None
 
-    clean_prompt = f"Editorial tech and science news photography, ultra realistic, clean studio lighting, {ai_prompt}, no text, no watermark"
+    clean_prompt = (
+        f"Editorial technology and science photography, ultra realistic, clean studio lighting, {ai_prompt}, "
+        "strictly no text, no nameplate, no letters, no words, no signboards, no labels, no watermark"
+    )
     models = ["@cf/black-forest-labs/flux-1-schnell", "@cf/stabilityai/stable-diffusion-xl-base-1.0"]
 
     for m in models:
@@ -217,6 +219,8 @@ def generate_cloudflare_image(ai_prompt):
 
 def get_pollinations_url(ai_prompt):
     """ধাপ ৩: শেষ ব্যাকআপ Pollinations AI"""
-    clean_prompt = urllib.parse.quote(f"Editorial news photography, realistic, high resolution, {ai_prompt}, no text, no watermark")
+    clean_prompt = urllib.parse.quote(
+        f"Editorial tech photography, realistic, high resolution, {ai_prompt}, strictly no text, no nameplate, no watermark"
+    )
     return f"https://image.pollinations.ai/prompt/{clean_prompt}?width=1200&height=675&nologo=true"
                 
