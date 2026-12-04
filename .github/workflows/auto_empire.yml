@@ -2,6 +2,19 @@ name: Auto Media Empire Manual Bot
 
 on:
   workflow_dispatch:
+    inputs:
+      custom_topic:
+        description: 'Custom Topic (খালি রাখলে Auto Mode চলবে)'
+        required: false
+        default: ''
+      custom_title:
+        description: 'Custom Title (ইচ্ছা হলে নিজের শিরোনাম)'
+        required: false
+        default: ''
+      custom_instructions:
+        description: 'Special Instructions (বিশেষ কোনো নির্দেশনা)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -24,6 +37,9 @@ jobs:
 
       - name: Run Multi-Agent Pipeline
         env:
+          CUSTOM_TOPIC: ${{ github.event.inputs.custom_topic }}
+          CUSTOM_TITLE: ${{ github.event.inputs.custom_title }}
+          CUSTOM_INSTRUCTIONS: ${{ github.event.inputs.custom_instructions }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
