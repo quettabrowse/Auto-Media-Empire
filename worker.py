@@ -136,7 +136,7 @@ def run_checkers(source_facts, article):
         {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True},
         {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"},
         {"name": "meganova", "url": "https://api.meganova.ai/v1", "key_env": "MEGANOVA_API_KEY", "model": "mistralai/Mistral-Small-3.2-24B-Instruct-2506"}
-    ], trans_sys, article["html_content"][:5000], temperature=0.1)
+    ], trans_sys, article["html_content"][:12000], temperature=0.1)
 
     fact_sys = (
         "Compare the Translated Article against the Original Source Facts. "
@@ -144,7 +144,7 @@ def run_checkers(source_facts, article):
         "FAIL only if there is a major fabricated event, wrong number, or contradicted core fact. "
         'Reply ONLY in JSON: {"status": "PASS" or "FAIL", "reason": "short reason"}'
     )
-    fact_raw, _ = run_chain("Fact-Checker", FACT_CHECK_CHAIN, fact_sys, f"Source Facts:\n{source_facts[:3000]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:3000]}", temperature=0.1)
+    fact_raw, _ = run_chain("Fact-Checker", FACT_CHECK_CHAIN, fact_sys, f"Source Facts:\n{source_facts[:8000]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:8000]}", temperature=0.1)
     fact_json = extract_json(fact_raw) or {"status": "PASS", "reason": "OK"}
 
     bn_sys = """তুমি একজন কঠোর বাঙালি চিফ এডিটর। নিচের বাংলা শিরোনাম ও আর্টিকেলটি যাচাই করো:
@@ -152,7 +152,7 @@ def run_checkers(source_facts, article):
 ২. লেখাটা কি একদম মানুষের মতো স্বাভাবিক, বিস্তারিত ও তথ্যসমৃদ্ধ?
 অবশ্যই নিচের JSON-এ উত্তর দাও:
 {"status": "PASS" বা "FAIL", "reason": "যদি FAIL হয় তবে বাংলায় নির্দিষ্ট কোন শব্দ, শিরোনাম বা অংশ ঠিক করতে হবে তা লেখো"}"""
-    bn_raw, _ = run_chain("Bengali+Title-Checker", BENGALI_CHECK_CHAIN, bn_sys, f"শিরোনাম: {article['title']}\n\nলেখা:\n{article['html_content'][:4500]}", temperature=0.1)
+    bn_raw, _ = run_chain("Bengali+Title-Checker", BENGALI_CHECK_CHAIN, bn_sys, f"শিরোনাম: {article['title']}\n\nলেখা:\n{article['html_content'][:12000]}", temperature=0.1)
     bn_json = extract_json(bn_raw) or {"status": "PASS", "reason": "OK"}
 
     issues = []
