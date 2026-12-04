@@ -1,6 +1,7 @@
 import os
 import json
 import time
+from datetime import datetime, timezone, timedelta
 import requests
 from ai_engine import run_chain, vision_check, extract_json, get_trace_summary, log_trace
 from media_engine import (
@@ -36,27 +37,38 @@ BENGALI_CHECK_CHAIN = [
     {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True}
 ]
 
-WRITER_SYS = """তুমি কলকাতার একজন অভিজ্ঞ ও জনপ্রিয় সিনিয়র টেকনোলজি, AI, বিজ্ঞান ও নিউজ সাংবাদিক।
+def get_india_datetime():
+    """GitHub সার্ভার থেকে অটোমেটিক ভারতের আসল তারিখ ও সময় (IST) বের করা"""
+    ist = timezone(timedelta(hours=5, minutes=30))
+    now = datetime.now(ist)
+    return now.strftime("%d %B %Y, %I:%M %p IST")
+
+def build_writer_sys(current_ist):
+    return f"""তুমি কলকাতার একজন অভিজ্ঞ ও জনপ্রিয় সিনিয়র টেকনোলজি, AI, বিজ্ঞান ও নিউজ সাংবাদিক।
+বর্তমান তারিখ ও সময় (ভারতীয় সময়): {current_ist}
+
 তোমার লেখার স্টাইল ও কড়া নিয়ম:
-১. শিরোনাম (Title): এবিপি আনন্দ বা আনন্দবাজারের মতো আকর্ষণীয়, ক্লাসিক ও কৌতূহল জাগানো বাংলা শিরোনাম দাও—যাতে পাঠক দেখলেই ক্লিক করতে বাধ্য হয় (সব কথা শিরোনামেই বলে দেবে না)। তবে সম্পাদক যদি নির্দিষ্ট কোনো শিরোনাম দিয়ে থাকেন, তবে সেটাই ব্যবহার করো।
-২. কোনো "খবরের সারসংক্ষেপ" বক্স দেবে না! সরাসরি ২-৩ লাইনের দারুণ ও ঝরঝরে ভূমিকা দিয়ে লেখা শুরু করো।
-৩. লেখার দৈর্ঘ্য ও গভীরতা: আর্টিকেলটি কমপক্ষে ৬০০ থেকে ৮০০ শব্দ, বা তারও বেশি হবে (বিষয়ের গভীরতা অনুযায়ী প্রয়োজন হলে আরও বিস্তারিত লিখবে)। প্রতিটি অনুচ্ছেদে আসল তথ্য-প্রমাণ (তারিখ, সংখ্যা, কোম্পানির বা বিজ্ঞানীর নাম, সোর্সের নাম ও মূল উক্তি) রাখো।
-৪. বাংলা (English) ফরম্যাট: যেসব টেক বা AI শব্দ ইংরেজিতেই মানুষ সহজে বোঝে, সেগুলো জোর করে কঠিন বাংলা না করে "বাংলা (English)" ফরম্যাটে লেখো—যেমন: মডেল (Model), প্রম্পট (Prompt), এপিআই (API), কোটা (Quota), ডেভেলপার (Developer)।
-৫. একদম মানুষের মতো স্বাভাবিক বাংলা: AI-এর যান্ত্রিক শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "অবশ্য কারণও রয়েছে") একদমই ব্যবহার করবে না।
-৬. পরিমিত ও সুন্দর HTML ডিজাইন:
+১. বর্তমান তারিখ মেনে চলা (খুবই জরুরি): আজ {current_ist}। কখনোই ২০২৪ বা পুরোনো কোনো সালের ঘটনাকে "গত মাসে", "সম্প্রতি" বা "আগামী জুলাইয়ে" বলে লিখবে না! পুরোনো কোনো প্রসঙ্গ এলে স্পষ্টভাবে পুরোনো ইতিহাস হিসেবে উল্লেখ করো।
+২. শিরোনাম (Title): এবিপি আনন্দ বা আনন্দবাজারের মতো আকর্ষণীয়, ক্লাসিক ও কৌতূহল জাগানো বাংলা শিরোনাম দাও—যাতে পাঠক দেখলেই ক্লিক করতে বাধ্য হয়। তবে সম্পাদক যদি নির্দিষ্ট কোনো শিরোনাম দিয়ে থাকেন, তবে সেটাই ব্যবহার করো।
+৩. কোনো "খবরের সারসংক্ষেপ" বক্স দেবে না! সরাসরি ২-৩ লাইনের দারুণ ও ঝরঝরে ভূমিকা দিয়ে লেখা শুরু করো। দয়া করে পুরো একজন দক্ষ মানুষের মতো লিখবেন।কোনো ভুল করবেন‌ না please।
+৪. লেখার দৈর্ঘ্য ও গভীরতা: আর্টিকেলটি কমপক্ষে ৬০০ থেকে ৮০০ শব্দ, বা তারও বেশি হবে (বিষয়ের গভীরতা অনুযায়ী প্রয়োজন হলে আরও বিস্তারিত লিখবে)। প্রতিটি অনুচ্ছেদে আসল তথ্য-প্রমাণ (তারিখ, সংখ্যা, কোম্পানির বা বিজ্ঞানীর নাম, সোর্সের নাম ও মূল উক্তি) রাখো।
+৫. বাংলা (English) ফরম্যাট: যেসব টেক বা AI শব্দ ইংরেজিতেই মানুষ সহজে বোঝে, সেগুলো "বাংলা (English)" ফরম্যাটে লেখো—যেমন: মডেল (Model), প্রম্পট (Prompt), এপিআই (API), কোটা (Quota), ডেভেলপার (Developer)।
+৬. একদম মানুষের মতো স্বাভাবিক বাংলা: AI-এর যান্ত্রিক শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "অবশ্য কারণও রয়েছে") একদমই ব্যবহার করবে না।
+৭. পরিমিত ও সুন্দর HTML ডিজাইন:
    - ছোট ছোট প্যারাগ্রাফে (<p> ট্যাগে) লেখো।
    - ২-৪টি পরিষ্কার সাব-হেডিং দাও এভাবে: <h2 style="color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:5px; margin-top:24px; font-size:21px;">...</h2>
    - গুরুত্বপূর্ণ কোনো উক্তি (Quote) থাকলে এভাবে দাও: <blockquote style="border-left:4px solid #0f4c81; padding:10px 15px; background:#f8fafc; color:#1e293b; margin:18px 0; font-style:italic;">...</blockquote>
    - কখনোই <h1> ট্যাগ বা আর্টিকেলের ভেতরে ইমোজি দেবে না।
-৭. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
-{
+৮. ছবির প্রম্পট (`ai_image_prompt`): মানুষের ক্লোজ-আপ মুখ বা নেমপ্লেট ছাড়া পরিষ্কার টেকনোলজি, ডিভাইস, চিপ বা আধুনিক অফিসের দৃশ্য বর্ণনা করো, যাতে ছবিতে কোনো ভুল বানানের লেখা না আসে।
+৯. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
+{{
   "title": "কৌতূহল জাগানো খাঁটি বাংলা শিরোনাম",
   "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (কোনো সারসংক্ষেপ বক্স ছাড়া)",
   "fb_caption": "ফেসবুকের জন্য ৩-৪ লাইনের কৌতূহল জাগানো বাংলা ক্যাপশন (১-২টি প্রাসঙ্গিক ইমোজি দিতে পারো)",
   "image_keyword": "2 to 3 specific English words for Openverse/Pixabay/Wikimedia photo search",
-  "ai_image_prompt": "Detailed realistic photo description in English for AI image maker",
+  "ai_image_prompt": "Detailed realistic tech/scene photo description in English without any text or nameplates",
   "tags": ["Tag1", "Tag2", "Tag3"]
-}"""
+}}"""
 
 def load_history():
     if os.path.exists(HISTORY_FILE):
@@ -129,8 +141,8 @@ def send_telegram(message):
     except Exception as e:
         print(f"[Telegram Error]: {e}")
 
-def run_checkers(source_facts, article):
-    """ব্যাক-ট্রান্সলেটর + ইংরেজি ফ্যাক্ট-চেকার (টাইটেল মিসম্যাচ ছাড়) + বাংলা ও টাইটেল চেকার"""
+def run_checkers(source_facts, article, current_ist):
+    """ব্যাক-ট্রান্সলেটর + ইংরেজি ফ্যাক্ট-চেকার (আসল ভুল) + বাংলা ও টাইটেল চেকার (স্টাইল)"""
     trans_sys = "Translate the Bengali news article accurately into plain English, keeping all numbers, dates, names, and claims intact."
     translated_en, _ = run_chain("Translator", [
         {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True},
@@ -139,9 +151,10 @@ def run_checkers(source_facts, article):
     ], trans_sys, article["html_content"][:12000], temperature=0.1)
 
     fact_sys = (
+        f"Today's exact date in India is {current_ist}. "
         "Compare the Translated Article body against the Original Source Facts. "
         "IGNORE title/headline differences (creative headlines are expected) and minor foreign name spelling differences from back-translation. "
-        "FAIL only if there is a major fabricated event, wrong number, or contradicted core fact in the body. "
+        "FAIL only if there is a major fabricated event, wrong number, contradicted core fact, or outdated year presented as current. "
         'Reply ONLY in JSON: {"status": "PASS" or "FAIL", "reason": "short reason"}'
     )
     fact_raw, _ = run_chain("Fact-Checker", FACT_CHECK_CHAIN, fact_sys, f"Source Facts:\n{source_facts[:8000]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:8000]}", temperature=0.1)
@@ -155,19 +168,19 @@ def run_checkers(source_facts, article):
     bn_raw, _ = run_chain("Bengali+Title-Checker", BENGALI_CHECK_CHAIN, bn_sys, f"শিরোনাম: {article['title']}\n\nলেখা:\n{article['html_content'][:12000]}", temperature=0.1)
     bn_json = extract_json(bn_raw) or {"status": "PASS", "reason": "OK"}
 
-    issues = []
+    fact_issues = []
+    style_issues = []
     if fact_json.get("status", "").upper() != "PASS":
-        issues.append(f"ফ্যাক্ট ভুল: {fact_json.get('reason')}")
+        fact_issues.append(f"ফ্যাক্ট ভুল: {fact_json.get('reason')}")
     if bn_json.get("status", "").upper() != "PASS":
-        issues.append(f"বাংলা/টাইটেল মান: {bn_json.get('reason')}")
-    return issues
+        style_issues.append(f"বাংলা/টাইটেল মান: {bn_json.get('reason')}")
+    return fact_issues, style_issues
 
 def find_best_image(article, fallback_title):
     """স্মার্ট ২-রাউন্ড আসল ছবি খোঁজা (ভিশন চেকারের পরামর্শসহ) -> Cloudflare AI -> Pollinations"""
     seen_urls = set()
     suggested_kw = ""
 
-    # রাউন্ড ১: রাইটারের দেওয়া কিওয়ার্ড দিয়ে আসল ছবি খোঁজা
     kw1 = article.get("image_keyword", "technology")
     for img_url, credit in get_stock_image_candidates(kw1):
         seen_urls.add(img_url)
@@ -177,7 +190,6 @@ def find_best_image(article, fallback_title):
         if better_kw and not suggested_kw:
             suggested_kw = better_kw
 
-    # রাউন্ড ২: ভিশন চেকার যে নতুন কিওয়ার্ড (better_keyword) দিয়েছে তা দিয়ে আরেকবার আসল ছবি খোঁজা!
     if suggested_kw and suggested_kw.lower() != kw1.lower():
         log_trace("Image-Retry", "Vision-Keyword", "🔄 Searching", suggested_kw)
         for img_url, credit in get_stock_image_candidates(suggested_kw):
@@ -187,7 +199,6 @@ def find_best_image(article, fallback_title):
             if ok:
                 return save_and_push_image_to_github(img_url), credit
 
-    # রাউন্ড ৩: আসল ছবি না মিললে Cloudflare AI (ওয়াটারমার্ক-ছাড়া হাই-কোয়ালিটি ছবি)
     cf_prompt = article.get("ai_image_prompt", fallback_title)
     if suggested_kw:
         cf_prompt = f"{cf_prompt}, focus on {suggested_kw}"
@@ -195,14 +206,15 @@ def find_best_image(article, fallback_title):
     if cf_url:
         return cf_url, "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
 
-    # রাউন্ড ৪: শেষ ব্যাকআপ Pollinations AI (LIVE অনুমোদিত)
     log_trace("Image-Fallback", "Pollinations", "⚡ Last Backup", "Live upload allowed")
     poly_url = get_pollinations_url(cf_prompt)
     return save_and_push_image_to_github(poly_url), "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
 
 def main():
-    history = load_history()
+    current_ist = get_india_datetime()
+    log_trace("System-Time", "India (IST)", "🕒 OK", current_ist)
 
+    history = load_history()
     custom_topic = os.getenv("CUSTOM_TOPIC", "").strip()
     custom_title = os.getenv("CUSTOM_TITLE", "").strip()
     custom_instructions = os.getenv("CUSTOM_INSTRUCTIONS", "").strip()
@@ -215,8 +227,12 @@ def main():
             send_telegram("ℹ️ <b>Auto-Media-Empire:</b> কোনো নতুন খবর পাওয়া যায়নি।")
             return
 
-    # ধাপ ১: ডুয়াল রিসার্চার + ইন্টারনেট সার্চ
-    res_sys = "You are an investigative tech, AI & news researcher. Extract ONLY verified facts, dates, numbers, company/person names, background context, and exact quotes in clear English bullet points."
+    # ধাপ ১: ডুয়াল রিসার্চার + ইন্টারনেট সার্চ (ভারতের বর্তমান তারিখসহ)
+    res_sys = (
+        f"Today's exact date and time in India is {current_ist}. "
+        "You are an investigative tech, AI & news researcher. Extract ONLY verified facts, exact dates, numbers, company/person names, "
+        "background context, and exact quotes in clear English bullet points. Clearly distinguish older historical dates from current events."
+    )
     res_user = f"Headline/Topic: {news['title']}\n\nMain Content:\n{news['content']}\n\nExtra Internet Context:\n{news.get('extra_web', '')}"
 
     notes_a, _ = run_chain("Research-A", [
@@ -235,6 +251,7 @@ def main():
         source_facts = news["content"][:4500]
 
     # ধাপ ২: মূল বাংলা সাংবাদিক (প্রথম খসড়া)
+    writer_sys = build_writer_sys(current_ist)
     editor_notes = ""
     if custom_title:
         editor_notes += f"\nসম্পাদকের দেওয়া নির্দিষ্ট শিরোনাম (অবশ্যই এটাই ব্যবহার করো): {custom_title}"
@@ -242,29 +259,33 @@ def main():
         editor_notes += f"\nসম্পাদকের বিশেষ নির্দেশনা: {custom_instructions}"
 
     writer_prompt = f"Verified Facts:\n{source_facts}\n{editor_notes}"
-    writer_raw, writer_prov = run_chain("Writer-Draft1", WRITER_CHAIN, WRITER_SYS, writer_prompt, temperature=0.75)
+    writer_raw, writer_prov = run_chain("Writer-Draft1", WRITER_CHAIN, writer_sys, writer_prompt, temperature=0.75)
     article = extract_json(writer_raw)
     if not article or "title" not in article or "html_content" not in article:
         send_telegram(f"❌ <b>Writer Failed!</b>\nJSON পাওয়া যায়নি।\n\n<pre>{get_trace_summary()}</pre>")
         return
 
-    # ধাপ ৩: চেকার + অটো-রি-রাইট লুপ
-    issues = run_checkers(source_facts, article)
-    if issues:
-        log_trace("Auto-Rewrite", "Triggered", "🔄 Fixing", "; ".join(issues)[:60])
+    # ধাপ ৩: চেকার + অটো-রি-রাইট লুপ (স্মার্ট ব্যালেন্স)
+    fact_issues, style_issues = run_checkers(source_facts, article, current_ist)
+    all_issues = fact_issues + style_issues
+
+    if all_issues:
+        log_trace("Auto-Rewrite", "Triggered", "🔄 Fixing", "; ".join(all_issues)[:60])
         rewrite_prompt = (
+            f"বর্তমান তারিখ (IST): {current_ist}\n"
             f"তুমি আগে এই বাংলা আর্টিকেলটি লিখেছিলে:\n{json.dumps(article, ensure_ascii=False)}\n\n"
-            f"আমাদের চিফ এডিটর ও ফ্যাক্ট-চেকার নিচের ভুলগুলো ধরেছেন:\n- " + "\n- ".join(issues) + "\n\n"
+            f"আমাদের চিফ এডিটর ও ফ্যাক্ট-চেকার নিচের ভুলগুলো ধরেছেন:\n- " + "\n- ".join(all_issues) + "\n\n"
             f"মূল তথ্য:\n{source_facts[:4000]}\n{editor_notes}\n\n"
             "এখন তোমার আগের লেখাটির ভালো অংশ রেখে শুধু উপরের ভুলগুলো ঠিক করে আরও স্বাভাবিক, তথ্যসমৃদ্ধ ও বিস্তারিত (৬০০-৮০০ শব্দ বা তারও বেশি) করে একই JSON ফরম্যাটে আবার দাও।"
         )
-        fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, WRITER_SYS, rewrite_prompt, temperature=0.65)
+        fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, writer_sys, rewrite_prompt, temperature=0.65)
         fixed_article = extract_json(fixed_raw)
         if fixed_article and "title" in fixed_article and "html_content" in fixed_article:
             article = fixed_article
-            issues = run_checkers(source_facts, article)
+            fact_issues, style_issues = run_checkers(source_facts, article, current_ist)
 
-    draft_reasons = list(issues)
+    # শুধু বড় ফ্যাক্ট ভুল বা সংবেদনশীল খবর হলেই Draft হবে (স্টাইল অটো-রি-রাইট হয়ে যাওয়ায় আর অকারণে Draft হবে না)
+    draft_reasons = list(fact_issues)
     if any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
         draft_reasons.append("সংবেদনশীল/স্বাস্থ্য বিষয়ক খবর")
 
@@ -308,6 +329,7 @@ def main():
 
     report = (
         f"{status_badge} <b>Auto-Media-Empire ({mode_tag})</b>\n\n"
+        f"🕒 <b>সময়:</b> {current_ist}\n"
         f"📰 <b>শিরোনাম:</b> {article['title']}\n"
         f"✍️ <b>রাইটার:</b> {writer_prov}\n"
         f"🌐 <b>Blogger:</b> {blog_url}\n"
@@ -320,3 +342,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
