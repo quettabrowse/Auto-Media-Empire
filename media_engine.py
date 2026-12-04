@@ -9,37 +9,37 @@ import feedparser
 from bs4 import BeautifulSoup
 from ai_engine import log_trace
 
-# শুধু Technology, AI, Science, Company Updates ও Popular Tech News
+# শুধু Technology, AI, Science, Company Updates ও Popular Tech News (সোর্সের নামসহ)
 RSS_FEEDS = [
-    "https://www.theverge.com/rss/index.xml",
-    "https://techcrunch.com/feed/",
-    "https://www.sciencedaily.com/rss/top/science.xml",
-    "https://www.wired.com/feed/rss",
-    "https://feeds.feedburner.com/gadgets360-latest"
+    ("The Verge", "https://www.theverge.com/rss/index.xml"),
+    ("TechCrunch", "https://techcrunch.com/feed/"),
+    ("ScienceDaily", "https://www.sciencedaily.com/rss/top/science.xml"),
+    ("Wired", "https://www.wired.com/feed/rss"),
+    ("Gadgets 360", "https://feeds.feedburner.com/gadgets360-latest")
 ]
 
 def is_duplicate(url, title, history):
     norm_title = title.lower().strip()
     for item in history:
         if isinstance(item, str):
-            if url == item:
+            if url and url == item:
                 return True
         elif isinstance(item, dict):
-            if url == item.get("url"):
+            if url and url == item.get("url"):
                 return True
             old_title = item.get("title", "").lower().strip()
             if old_title and SequenceMatcher(None, norm_title, old_title).ratio() > 0.65:
                 return True
     return False
 
-def search_internet_context(query):
-    """টপিকটির বাড়তি তথ্য ও প্রমাণ খোঁজা (DuckDuckGo ফ্রি সার্চ)"""
+def search_internet_context(query, max_results=5):
+    """ইন্টারনেট থেকে টপিকের বাড়তি তথ্য ও প্রমাণ খোঁজা (DuckDuckGo ফ্রি সার্চ)"""
     try:
         url = f"https://html.duckduckgo.com/html/?q={urllib.parse.quote(query)}"
         r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}, timeout=15)
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            snippets = [s.get_text(" ", strip=True) for s in soup.select(".result__snippet")[:4]]
+            snippets = [s.get_text(" ", strip=True) for s in soup.select(".result__snippet")[:max_results]]
             if snippets:
                 log_trace("Web-Search", "DuckDuckGo", "✅ OK", f"{len(snippets)} results")
                 return "\n- ".join(snippets)
@@ -47,8 +47,21 @@ def search_internet_context(query):
         log_trace("Web-Search", "DuckDuckGo", "⚠️ Skip", str(e)[:35])
     return ""
 
+def fetch_custom_topic_data(topic):
+    """Custom Mode: তোমার দেওয়া টপিক নিয়ে ইন্টারনেট থেকে তাজা তথ্য সংগ্রহ"""
+    log_trace("Mode", "Custom-Topic", "✅ Active", topic[:40])
+    web_data = search_internet_context(f"{topic} latest news details 2026", max_results=6)
+    return {
+        "title": topic,
+        "link": "",
+        "content": web_data if len(web_data) > 100 else f"Topic requested by editor: {topic}",
+        "extra_web": web_data,
+        "source_name": "ইন্টারনেট ও আন্তর্জাতিক সংবাদমাধ্যম"
+    }
+
 def fetch_latest_news(history):
-    for feed_url in RSS_FEEDS:
+    """Auto Mode: RSS ফিড থেকে নতুন টেক/AI/সায়েন্স খবর সংগ্রহ"""
+    for source_name, feed_url in RSS_FEEDS:
         try:
             feed = feedparser.parse(feed_url)
             for entry in feed.entries[:8]:
@@ -59,18 +72,24 @@ def fetch_latest_news(history):
                 if link and not is_duplicate(link, title, history):
                     full_text = fetch_full_article(link, entry.get("summary", ""))
                     if len(full_text) > 400:
-                        log_trace("Source", feed_url.split("/")[2], "✅ Found", title[:35])
-                        extra_web = search_internet_context(title)
-                        return {"title": title, "link": link, "content": full_text, "extra_web": extra_web}
+                        log_trace("Source", source_name, "✅ Found", title[:35])
+                        extra_web = search_internet_context(title, max_results=4)
+                        return {
+                            "title": title,
+                            "link": link,
+                            "content": full_text,
+                            "extra_web": extra_web,
+                            "source_name": source_name
+                        }
         except Exception as e:
-            log_trace("Source", feed_url.split("/")[2], "❌ ERR", str(e)[:35])
+            log_trace("Source", source_name, "❌ ERR", str(e)[:35])
     return None
 
 def fetch_full_article(url, fallback_summary=""):
     try:
         r = requests.get(f"https://r.jina.ai/{url}", headers={"Accept": "text/plain"}, timeout=20)
         if r.status_code == 200 and len(r.text) > 450:
-            return r.text[:6500]
+            return r.text[:7000]
     except Exception:
         pass
     try:
@@ -80,15 +99,31 @@ def fetch_full_article(url, fallback_summary=""):
             paras = [p.get_text(" ", strip=True) for p in soup.find_all("p") if len(p.get_text()) > 40]
             text = "\n".join(paras)
             if len(text) > 350:
-                return text[:6500]
+                return text[:7000]
     except Exception:
         pass
     return fallback_summary
 
 def get_stock_image_candidates(keyword):
-    """ধাপ ১: Pixabay ও Wikimedia থেকে সর্বোচ্চ ২টি আসল ছবি খোঁজা"""
+    """ধাপ ১: Openverse (ফ্রি কোটি কোটি ছবি) -> Pixabay -> Wikimedia Commons"""
     candidates = []
 
+    # 1. Openverse API (কোনো API Key লাগে না, CC0 / CC BY ফিল্টার)
+    try:
+        ov_url = f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(keyword)}&license_type=commercial&page_size=3"
+        r = requests.get(ov_url, headers={"User-Agent": "AutoMediaEmpireBot/2.5"}, timeout=15)
+        if r.status_code == 200:
+            for item in r.json().get("results", [])[:2]:
+                img_url = item.get("url", "")
+                creator = item.get("creator") or "Openverse"
+                lic = item.get("license", "CC").upper()
+                if img_url.lower().endswith((".jpg", ".jpeg", ".png")):
+                    candidates.append((img_url, f"ছবি: {creator} / Openverse ({lic})"))
+                    break
+    except Exception as e:
+        log_trace("Image", "Openverse", "⚠️ Skip", str(e)[:35])
+
+    # 2. Pixabay
     pixabay_key = os.getenv("PIXABAY_API_KEY")
     if pixabay_key:
         try:
@@ -99,13 +134,14 @@ def get_stock_image_candidates(keyword):
         except Exception as e:
             log_trace("Image", "Pixabay", "❌ ERR", str(e)[:35])
 
+    # 3. Wikimedia Commons (বৈধ লাইসেন্স ফিল্টার)
     try:
         wm_url = (
             "https://commons.wikimedia.org/w/api.php?action=query&generator=search"
             f"&gsrsearch={urllib.parse.quote(keyword)}&gsrnamespace=6&gsrlimit=4"
             "&prop=imageinfo&iiprop=url|extmetadata&format=json"
         )
-        pages = requests.get(wm_url, headers={"User-Agent": "AutoMediaEmpireBot/2.0"}, timeout=15).json().get("query", {}).get("pages", {})
+        pages = requests.get(wm_url, headers={"User-Agent": "AutoMediaEmpireBot/2.5"}, timeout=15).json().get("query", {}).get("pages", {})
         allowed = ["cc0", "cc by", "cc-by", "public domain"]
         for _, p in pages.items():
             info = p.get("imageinfo", [{}])[0]
@@ -117,7 +153,7 @@ def get_stock_image_candidates(keyword):
     except Exception as e:
         log_trace("Image", "Wikimedia", "❌ ERR", str(e)[:35])
 
-    return candidates[:2]
+    return candidates[:3]
 
 def _push_bytes_to_github(img_bytes, prefix="news"):
     os.makedirs("images", exist_ok=True)
@@ -150,13 +186,13 @@ def save_and_push_image_to_github(image_url):
         return image_url
 
 def generate_cloudflare_image(ai_prompt):
-    """ধাপ ২: ২টি স্টক ছবি ফেল করলে Cloudflare AI দিয়ে ওয়াটারমার্ক-ছাড়া ছবি বানানো"""
+    """ধাপ ২: স্টক ছবি না মিললে Cloudflare AI দিয়ে ওয়াটারমার্ক-ছাড়া ছবি বানানো"""
     acc_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
     token = os.getenv("CLOUDFLARE_API_TOKEN")
     if not acc_id or not token:
         return None
 
-    clean_prompt = f"Editorial tech and science news photography, ultra realistic, clean lighting, {ai_prompt}, no text, no watermark"
+    clean_prompt = f"Editorial tech and science news photography, ultra realistic, clean studio lighting, {ai_prompt}, no text, no watermark"
     models = ["@cf/black-forest-labs/flux-1-schnell", "@cf/stabilityai/stable-diffusion-xl-base-1.0"]
 
     for m in models:
@@ -183,4 +219,4 @@ def get_pollinations_url(ai_prompt):
     """ধাপ ৩: শেষ ব্যাকআপ Pollinations AI"""
     clean_prompt = urllib.parse.quote(f"Editorial news photography, realistic, high resolution, {ai_prompt}, no text, no watermark")
     return f"https://image.pollinations.ai/prompt/{clean_prompt}?width=1200&height=675&nologo=true"
-                    
+                
