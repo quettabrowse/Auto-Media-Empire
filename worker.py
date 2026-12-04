@@ -53,7 +53,7 @@ WRITER_SYS = """তুমি কলকাতার একজন অভিজ্�
   "title": "কৌতূহল জাগানো খাঁটি বাংলা শিরোনাম",
   "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (কোনো সারসংক্ষেপ বক্স ছাড়া)",
   "fb_caption": "ফেসবুকের জন্য ৩-৪ লাইনের কৌতূহল জাগানো বাংলা ক্যাপশন (১-২টি প্রাসঙ্গিক ইমোজি দিতে পারো)",
-  "image_keyword": "2 to 3 English words for Openverse/Pixabay/Wikimedia photo search",
+  "image_keyword": "2 to 3 specific English words for Openverse/Pixabay/Wikimedia photo search",
   "ai_image_prompt": "Detailed realistic photo description in English for AI image maker",
   "tags": ["Tag1", "Tag2", "Tag3"]
 }"""
@@ -130,7 +130,7 @@ def send_telegram(message):
         print(f"[Telegram Error]: {e}")
 
 def run_checkers(source_facts, article):
-    """ব্যাক-ট্রান্সলেটর + ইংরেজি ফ্যাক্ট-চেকার + বাংলা ও টাইটেল চেকার"""
+    """ব্যাক-ট্রান্সলেটর + ইংরেজি ফ্যাক্ট-চেকার (টাইটেল মিসম্যাচ ছাড়) + বাংলা ও টাইটেল চেকার"""
     trans_sys = "Translate the Bengali news article accurately into plain English, keeping all numbers, dates, names, and claims intact."
     translated_en, _ = run_chain("Translator", [
         {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True},
@@ -139,9 +139,9 @@ def run_checkers(source_facts, article):
     ], trans_sys, article["html_content"][:12000], temperature=0.1)
 
     fact_sys = (
-        "Compare the Translated Article against the Original Source Facts. "
-        "IGNORE minor foreign name spelling/transliteration differences caused by Bengali-to-English back-translation. "
-        "FAIL only if there is a major fabricated event, wrong number, or contradicted core fact. "
+        "Compare the Translated Article body against the Original Source Facts. "
+        "IGNORE title/headline differences (creative headlines are expected) and minor foreign name spelling differences from back-translation. "
+        "FAIL only if there is a major fabricated event, wrong number, or contradicted core fact in the body. "
         'Reply ONLY in JSON: {"status": "PASS" or "FAIL", "reason": "short reason"}'
     )
     fact_raw, _ = run_chain("Fact-Checker", FACT_CHECK_CHAIN, fact_sys, f"Source Facts:\n{source_facts[:8000]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:8000]}", temperature=0.1)
@@ -162,10 +162,47 @@ def run_checkers(source_facts, article):
         issues.append(f"বাংলা/টাইটেল মান: {bn_json.get('reason')}")
     return issues
 
+def find_best_image(article, fallback_title):
+    """স্মার্ট ২-রাউন্ড আসল ছবি খোঁজা (ভিশন চেকারের পরামর্শসহ) -> Cloudflare AI -> Pollinations"""
+    seen_urls = set()
+    suggested_kw = ""
+
+    # রাউন্ড ১: রাইটারের দেওয়া কিওয়ার্ড দিয়ে আসল ছবি খোঁজা
+    kw1 = article.get("image_keyword", "technology")
+    for img_url, credit in get_stock_image_candidates(kw1):
+        seen_urls.add(img_url)
+        ok, _, _, better_kw = vision_check(img_url, article["title"], article.get("fb_caption", ""))
+        if ok:
+            return save_and_push_image_to_github(img_url), credit
+        if better_kw and not suggested_kw:
+            suggested_kw = better_kw
+
+    # রাউন্ড ২: ভিশন চেকার যে নতুন কিওয়ার্ড (better_keyword) দিয়েছে তা দিয়ে আরেকবার আসল ছবি খোঁজা!
+    if suggested_kw and suggested_kw.lower() != kw1.lower():
+        log_trace("Image-Retry", "Vision-Keyword", "🔄 Searching", suggested_kw)
+        for img_url, credit in get_stock_image_candidates(suggested_kw):
+            if img_url in seen_urls:
+                continue
+            ok, _, _, _ = vision_check(img_url, article["title"], article.get("fb_caption", ""))
+            if ok:
+                return save_and_push_image_to_github(img_url), credit
+
+    # রাউন্ড ৩: আসল ছবি না মিললে Cloudflare AI (ওয়াটারমার্ক-ছাড়া হাই-কোয়ালিটি ছবি)
+    cf_prompt = article.get("ai_image_prompt", fallback_title)
+    if suggested_kw:
+        cf_prompt = f"{cf_prompt}, focus on {suggested_kw}"
+    cf_url = generate_cloudflare_image(cf_prompt)
+    if cf_url:
+        return cf_url, "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
+
+    # রাউন্ড ৪: শেষ ব্যাকআপ Pollinations AI (LIVE অনুমোদিত)
+    log_trace("Image-Fallback", "Pollinations", "⚡ Last Backup", "Live upload allowed")
+    poly_url = get_pollinations_url(cf_prompt)
+    return save_and_push_image_to_github(poly_url), "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
+
 def main():
     history = load_history()
 
-    # Custom Mode নাকি Auto Mode চেক করা
     custom_topic = os.getenv("CUSTOM_TOPIC", "").strip()
     custom_title = os.getenv("CUSTOM_TITLE", "").strip()
     custom_instructions = os.getenv("CUSTOM_INSTRUCTIONS", "").strip()
@@ -218,7 +255,7 @@ def main():
         rewrite_prompt = (
             f"তুমি আগে এই বাংলা আর্টিকেলটি লিখেছিলে:\n{json.dumps(article, ensure_ascii=False)}\n\n"
             f"আমাদের চিফ এডিটর ও ফ্যাক্ট-চেকার নিচের ভুলগুলো ধরেছেন:\n- " + "\n- ".join(issues) + "\n\n"
-            f"মূল তথ্য:\n{source_facts[:3500]}\n{editor_notes}\n\n"
+            f"মূল তথ্য:\n{source_facts[:4000]}\n{editor_notes}\n\n"
             "এখন তোমার আগের লেখাটির ভালো অংশ রেখে শুধু উপরের ভুলগুলো ঠিক করে আরও স্বাভাবিক, তথ্যসমৃদ্ধ ও বিস্তারিত (৬০০-৮০০ শব্দ বা তারও বেশি) করে একই JSON ফরম্যাটে আবার দাও।"
         )
         fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, WRITER_SYS, rewrite_prompt, temperature=0.65)
@@ -231,34 +268,9 @@ def main():
     if any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
         draft_reasons.append("সংবেদনশীল/স্বাস্থ্য বিষয়ক খবর")
 
-    # ধাপ ৪: স্মার্ট ৩-স্তরের ইমেজ সিস্টেম (Openverse/Pixabay/Wikimedia -> Cloudflare AI -> Pollinations)
-    permanent_img_url = None
-    chosen_credit = ""
+    # ধাপ ৪: স্মার্ট ২-রাউন্ড আসল ছবি + Cloudflare AI ব্যাকআপ
+    permanent_img_url, chosen_credit = find_best_image(article, news["title"])
 
-    # ১) আসল কপিরাইট-ফ্রি স্টক ছবি + ভিশন চেক
-    stock_candidates = get_stock_image_candidates(article.get("image_keyword", "technology"))
-    for img_url, credit in stock_candidates:
-        ok, _, _ = vision_check(img_url, article["title"], article.get("fb_caption", ""))
-        if ok:
-            permanent_img_url = save_and_push_image_to_github(img_url)
-            chosen_credit = credit
-            break
-
-    # ২) স্টক ছবি না মিললে Cloudflare AI (ওয়াটারমার্ক-ছাড়া হাই-কোয়ালিটি ছবি সরাসরি ব্যবহার)
-    if not permanent_img_url:
-        cf_url = generate_cloudflare_image(article.get("ai_image_prompt", news["title"]))
-        if cf_url:
-            permanent_img_url = cf_url
-            chosen_credit = "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
-
-    # ৩) Cloudflare ফেল করলে শেষ ব্যাকআপ Pollinations AI (LIVE অনুমোদিত)
-    if not permanent_img_url:
-        log_trace("Image-Fallback", "Pollinations", "⚡ Last Backup", "Live upload allowed")
-        poly_url = get_pollinations_url(article.get("ai_image_prompt", news["title"]))
-        permanent_img_url = save_and_push_image_to_github(poly_url)
-        chosen_credit = "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
-
-    # চূড়ান্ত HTML: গাঢ় কালো আরামদায়ক ফন্ট + ছবি + শেষে সোর্সের নাম
     source_name = news.get("source_name", "আন্তর্জাতিক সংবাদমাধ্যম")
     final_html = (
         f'<div style="text-align:center; margin-bottom:22px;">'
