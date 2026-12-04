@@ -12,7 +12,7 @@ def log_trace(step, provider, status, detail=""):
     TRACE_LOGS.append(msg)
 
 def get_trace_summary():
-    return "\n".join(TRACE_LOGS[-30:])
+    return "\n".join(TRACE_LOGS[-32:])
 
 def call_openai_compatible(base_url, api_key, model, system_prompt, user_prompt, step_name, provider_name, max_tokens=3500, temperature=0.7, allow_keyless=False):
     if not api_key and not allow_keyless:
@@ -141,15 +141,16 @@ def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.7):
     return None, "NONE"
 
 def vision_check(image_url, title, caption):
-    """ভিশন সুপার-চেকার: Gemini Vision আগে, ব্যাকআপে Z.ai Vision"""
+    """স্মার্ট ভিশন সুপার-চেকার: ছবি REJECT করলে নিজেই better_keyword বলে দেয়"""
     prompt = (
         f"Bengali News Title: {title}\nFacebook Caption: {caption}\n"
         "Inspect this image carefully:\n"
         "1. Is it clear, sharp, and free of ugly watermarks or broken text?\n"
         "2. Does it genuinely match the news topic?\n"
-        'Reply strictly in JSON: {"status": "PASS" or "REJECT", "reason": "short reason"}'
+        "If REJECT, also suggest a much better 2-3 word English stock-photo search keyword.\n"
+        'Reply strictly in JSON: {"status": "PASS" or "REJECT", "reason": "short reason", "better_keyword": "2-3 English words if REJECT else empty"}'
     )
-    # 1. Gemini Vision (আগে)
+    # 1. Gemini Vision
     gemini_key = os.getenv("GEMINI_API_KEY")
     if gemini_key and image_url.startswith("http"):
         try:
@@ -170,8 +171,9 @@ def vision_check(image_url, title, caption):
                     ans = extract_json(r.json()["candidates"][0]["content"]["parts"][0]["text"])
                     if ans:
                         ok = ans.get("status", "").upper() == "PASS"
+                        better_kw = ans.get("better_keyword", "").strip()
                         log_trace("Vision", f"Gemini/{m}", "✅ PASS" if ok else "⚠️ REJECT", ans.get("reason", ""))
-                        return ok, f"Gemini/{m}", ans.get("reason", "")
+                        return ok, f"Gemini/{m}", ans.get("reason", ""), better_kw
         except Exception as e:
             log_trace("Vision", "Gemini-Vision", "❌ ERR", str(e)[:40])
 
@@ -195,13 +197,14 @@ def vision_check(image_url, title, caption):
                 ans = extract_json(r.json()["choices"][0]["message"]["content"])
                 if ans:
                     ok = ans.get("status", "").upper() == "PASS"
+                    better_kw = ans.get("better_keyword", "").strip()
                     log_trace("Vision", "Z.ai/glm-4.6v-flash", "✅ PASS" if ok else "⚠️ REJECT", ans.get("reason", ""))
-                    return ok, "Z.ai Vision", ans.get("reason", "")
+                    return ok, "Z.ai Vision", ans.get("reason", ""), better_kw
             log_trace("Vision", "Z.ai/glm-4.6v-flash", "❌ FAIL", f"HTTP {r.status_code}")
         except Exception as e:
             log_trace("Vision", "Z.ai/glm-4.6v-flash", "❌ ERR", str(e)[:40])
 
-    return False, "None", "Vision AI unavailable"
+    return False, "None", "Vision AI unavailable", ""
 
 def extract_json(text):
     if not text:
