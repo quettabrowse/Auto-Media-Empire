@@ -1,5 +1,6 @@
 import os
 import time
+import random
 import base64
 import subprocess
 import urllib.parse
@@ -8,7 +9,7 @@ from difflib import SequenceMatcher
 import requests
 import feedparser
 from bs4 import BeautifulSoup
-from ai_engine import log_trace
+from ai_engine import run_chain, extract_json, log_trace
 
 # শুধু Technology, AI, Science, Company Updates ও Popular Tech News
 RSS_FEEDS = [
@@ -18,6 +19,36 @@ RSS_FEEDS = [
     ("Wired", "https://www.wired.com/feed/rss"),
     ("Gadgets 360", "https://feeds.feedburner.com/gadgets360-latest")
 ]
+
+EVENT_CHECK_CHAIN = [
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
+    {"name": "cloudflare"},
+    {"name": "cohere"}
+]
+
+def is_same_event_ai(new_title, history):
+    """স্মার্ট AI চেকার: একই ঘটনা হলে বাদ দেবে, কিন্তু একই ব্যক্তি/কোম্পানির নতুন ঘটনা হলে অনুমতি দেবে"""
+    recent_titles = []
+    for item in history[-12:]:
+        if isinstance(item, dict) and item.get("title"):
+            recent_titles.append(item["title"])
+    if not recent_titles:
+        return False
+
+    sys_p = (
+        "You are a smart news editor preventing duplicate stories. "
+        "Compare the New Headline against the Recent Posted Headlines.\n"
+        "- Reply SAME if the New Headline is about the EXACT SAME specific event, hearing, announcement, or controversy (even if worded differently).\n"
+        "- Reply DIFFERENT if it is a genuinely different/new event, EVEN IF it involves the same person or company (e.g., 'Elon Musk Tesla meeting' vs 'Elon Musk SpaceX launch' = DIFFERENT).\n"
+        'Reply ONLY in JSON: {"verdict": "SAME" or "DIFFERENT", "reason": "short reason"}'
+    )
+    user_p = f"New Headline: {new_title}\n\nRecent Posted Headlines:\n- " + "\n- ".join(recent_titles)
+    raw, _ = run_chain("Event-Check", EVENT_CHECK_CHAIN, sys_p, user_p, temperature=0.1)
+    res = extract_json(raw)
+    if res and res.get("verdict", "").upper() == "SAME":
+        log_trace("Duplicate-AI", "Skipped Same Event", "⏭️ Skip", res.get("reason", "")[:45])
+        return True
+    return False
 
 def is_duplicate(url, title, history):
     norm_title = title.lower().strip()
@@ -49,29 +80,45 @@ def search_internet_context(query, max_results=5):
     return ""
 
 def fetch_custom_topic_data(topic):
-    """Custom Mode: তোমার দেওয়া টপিক নিয়ে বর্তমান সালের (IST) তাজা তথ্য সংগ্রহ"""
+    """Custom Mode: তোমার দেওয়া টপিক নিয়ে ২ ধাপে ইন্টারনেট থেকে গভীর ও তাজা তথ্য সংগ্রহ"""
     ist_year = datetime.now(timezone(timedelta(hours=5, minutes=30))).year
     log_trace("Mode", "Custom-Topic", "✅ Active", topic[:40])
-    web_data = search_internet_context(f"{topic} latest news details {ist_year}", max_results=6)
+    web_latest = search_internet_context(f"{topic} latest news update {ist_year}", max_results=5)
+    web_details = search_internet_context(f"{topic} details features explained", max_results=4)
+    combined = f"Latest Updates:\n{web_latest}\n\nDetailed Info:\n{web_details}".strip()
     return {
         "title": topic,
         "link": "",
-        "content": web_data if len(web_data) > 100 else f"Topic requested by editor: {topic}",
-        "extra_web": web_data,
+        "content": combined if len(combined) > 100 else f"Topic requested by editor: {topic}",
+        "extra_web": combined,
         "source_name": "ইন্টারনেট ও আন্তর্জাতিক সংবাদমাধ্যম"
     }
 
 def fetch_latest_news(history):
-    """Auto Mode: RSS ফিড থেকে নতুন টেক/AI/সায়েন্স খবর সংগ্রহ"""
-    for source_name, feed_url in RSS_FEEDS:
+    """Auto Mode: সোর্স রোটেট (Shuffle) + AI স্মার্ট ইভেন্ট ডুপ্লিকেট চেক"""
+    feeds = list(RSS_FEEDS)
+    random.shuffle(feeds)
+
+    # আগের পোস্ট যে সাইট থেকে হয়েছিল, তাকে সবার শেষে পাঠিয়ে দেওয়া (যাতে শুধু একটা সাইট না আসে)
+    last_source = ""
+    for item in reversed(history):
+        if isinstance(item, dict) and item.get("source"):
+            last_source = item["source"]
+            break
+    if last_source:
+        feeds.sort(key=lambda x: 1 if x[0] == last_source else 0)
+
+    for source_name, feed_url in feeds:
         try:
             feed = feedparser.parse(feed_url)
-            for entry in feed.entries[:8]:
+            for entry in feed.entries[:6]:
                 link = entry.get("link", "")
                 title = entry.get("title", "")
                 if "live update" in title.lower() or "live blog" in title.lower():
                     continue
                 if link and not is_duplicate(link, title, history):
+                    if is_same_event_ai(title, history):
+                        continue
                     full_text = fetch_full_article(link, entry.get("summary", ""))
                     if len(full_text) > 400:
                         log_trace("Source", source_name, "✅ Found", title[:35])
@@ -107,7 +154,7 @@ def fetch_full_article(url, fallback_summary=""):
     return fallback_summary
 
 def get_stock_image_candidates(keyword):
-    """ধাপ ১: Openverse -> Pixabay -> Wikimedia Commons"""
+    """ধাপ ১: Openverse -> Pixabay -> Wikimedia Commons (ছোট ও পরিমিত ক্রেডিটসহ)"""
     candidates = []
 
     try:
@@ -119,7 +166,7 @@ def get_stock_image_candidates(keyword):
                 creator = item.get("creator") or "Openverse"
                 lic = item.get("license", "CC").upper()
                 if img_url.lower().endswith((".jpg", ".jpeg", ".png")):
-                    candidates.append((img_url, f"ছবি: {creator} / Openverse ({lic})"))
+                    candidates.append((img_url, f"Photo: {creator} / Openverse ({lic})"))
                     break
     except Exception as e:
         log_trace("Image", "Openverse", "⚠️ Skip", str(e)[:35])
@@ -130,7 +177,7 @@ def get_stock_image_candidates(keyword):
             url = f"https://pixabay.com/api/?key={pixabay_key}&q={urllib.parse.quote(keyword)}&image_type=photo&orientation=horizontal&per_page=3"
             hits = requests.get(url, timeout=15).json().get("hits", [])
             if hits:
-                candidates.append((hits[0]["largeImageURL"], f"ছবি: {hits[0].get('user', 'Pixabay')} / Pixabay (CC0)"))
+                candidates.append((hits[0]["largeImageURL"], f"Photo: {hits[0].get('user', 'Pixabay')} / Pixabay"))
         except Exception as e:
             log_trace("Image", "Pixabay", "❌ ERR", str(e)[:35])
 
@@ -147,7 +194,7 @@ def get_stock_image_candidates(keyword):
             img_url = info.get("url", "")
             lic = info.get("extmetadata", {}).get("LicenseShortName", {}).get("value", "").lower()
             if img_url.lower().endswith((".jpg", ".jpeg", ".png")) and any(a in lic for a in allowed):
-                candidates.append((img_url, f"ছবি: Wikimedia Commons ({lic.upper()})"))
+                candidates.append((img_url, f"Photo: Wikimedia Commons ({lic.upper()})"))
                 break
     except Exception as e:
         log_trace("Image", "Wikimedia", "❌ ERR", str(e)[:35])
@@ -223,4 +270,3 @@ def get_pollinations_url(ai_prompt):
         f"Editorial tech photography, realistic, high resolution, {ai_prompt}, strictly no text, no nameplate, no watermark"
     )
     return f"https://image.pollinations.ai/prompt/{clean_prompt}?width=1200&height=675&nologo=true"
-                
