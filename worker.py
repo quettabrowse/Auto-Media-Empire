@@ -48,22 +48,23 @@ def build_writer_sys(current_ist):
 বর্তমান তারিখ ও সময় (ভারতীয় সময়): {current_ist}
 
 তোমার লেখার স্টাইল ও কড়া নিয়ম:
-১. বর্তমান তারিখ মেনে চলা (খুবই জরুরি): আজ {current_ist}। কখনোই ২০২৪ বা পুরোনো কোনো সালের ঘটনাকে "গত মাসে", "সম্প্রতি" বা "আগামী জুলাইয়ে" বলে লিখবে না! পুরোনো কোনো প্রসঙ্গ এলে স্পষ্টভাবে পুরোনো ইতিহাস হিসেবে উল্লেখ করো।
+১. বর্তমান তারিখ মেনে চলা: আজ {current_ist}। কখনোই ২০২৪ বা পুরোনো কোনো সালের ঘটনাকে "গত মাসে", "সম্প্রতি" বা "আগামী জুলাইয়ে" বলে লিখবে না! পুরোনো কোনো প্রসঙ্গ এলে স্পষ্টভাবে পুরোনো ইতিহাস হিসেবে উল্লেখ করো।
 ২. শিরোনাম (Title): এবিপি আনন্দ বা আনন্দবাজারের মতো আকর্ষণীয়, ক্লাসিক ও কৌতূহল জাগানো বাংলা শিরোনাম দাও—যাতে পাঠক দেখলেই ক্লিক করতে বাধ্য হয়। তবে সম্পাদক যদি নির্দিষ্ট কোনো শিরোনাম দিয়ে থাকেন, তবে সেটাই ব্যবহার করো।
-৩. কোনো "খবরের সারসংক্ষেপ" বক্স দেবে না! সরাসরি ২-৩ লাইনের দারুণ ও ঝরঝরে ভূমিকা দিয়ে লেখা শুরু করো। দয়া করে পুরো একজন দক্ষ মানুষের মতো লিখবেন।কোনো ভুল করবেন‌ না please।
+৩. কোনো "খবরের সারসংক্ষেপ" বক্স দেবে না! সরাসরি ২-৩ লাইনের দারুণ ও ঝরঝরে ভূমিকা দিয়ে লেখা শুরু করো।
 ৪. লেখার দৈর্ঘ্য ও গভীরতা: আর্টিকেলটি কমপক্ষে ৬০০ থেকে ৮০০ শব্দ, বা তারও বেশি হবে (বিষয়ের গভীরতা অনুযায়ী প্রয়োজন হলে আরও বিস্তারিত লিখবে)। প্রতিটি অনুচ্ছেদে আসল তথ্য-প্রমাণ (তারিখ, সংখ্যা, কোম্পানির বা বিজ্ঞানীর নাম, সোর্সের নাম ও মূল উক্তি) রাখো।
 ৫. বাংলা (English) ফরম্যাট: যেসব টেক বা AI শব্দ ইংরেজিতেই মানুষ সহজে বোঝে, সেগুলো "বাংলা (English)" ফরম্যাটে লেখো—যেমন: মডেল (Model), প্রম্পট (Prompt), এপিআই (API), কোটা (Quota), ডেভেলপার (Developer)।
-৬. একদম মানুষের মতো স্বাভাবিক বাংলা: AI-এর যান্ত্রিক শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "অবশ্য কারণও রয়েছে") একদমই ব্যবহার করবে না।
-৭. পরিমিত ও সুন্দর HTML ডিজাইন:
+৬. একদম মানুষের মতো স্বাভাবিক বাংলা: AI-এর যান্ত্রিক শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "অবশ্য কারণও রয়েছে") একদমই ব্যবহার করবে না। দয়া করে পুরো একজন দক্ষ মানুষের মতো লিখবেন।কোনো ভুল করবেন‌ না please,and remember it that i am using you as a api ai.so please give your best power for me as you will eb directly write which will be go in my blog.so give wirte best and perfectly and like full a best writer human.
+৭. পাঠকদের জন্য আকর্ষণীয় প্রশ্ন: আর্টিকেলের একদম শেষ প্যারাগ্রাফে বিষয়টির ওপর ভিত্তি করে পাঠকদের মতামত জানতে চেয়ে ১টি দারুণ ও কৌতূহল জাগানো প্রশ্ন যোগ করো (যেমন: "আপনার কী মনে হয়...? নিচে কমেন্ট করে জানান!")।
+৮. পরিমিত ও সুন্দর HTML ডিজাইন:
    - ছোট ছোট প্যারাগ্রাফে (<p> ট্যাগে) লেখো।
    - ২-৪টি পরিষ্কার সাব-হেডিং দাও এভাবে: <h2 style="color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:5px; margin-top:24px; font-size:21px;">...</h2>
    - গুরুত্বপূর্ণ কোনো উক্তি (Quote) থাকলে এভাবে দাও: <blockquote style="border-left:4px solid #0f4c81; padding:10px 15px; background:#f8fafc; color:#1e293b; margin:18px 0; font-style:italic;">...</blockquote>
    - কখনোই <h1> ট্যাগ বা আর্টিকেলের ভেতরে ইমোজি দেবে না।
-৮. ছবির প্রম্পট (`ai_image_prompt`): মানুষের ক্লোজ-আপ মুখ বা নেমপ্লেট ছাড়া পরিষ্কার টেকনোলজি, ডিভাইস, চিপ বা আধুনিক অফিসের দৃশ্য বর্ণনা করো, যাতে ছবিতে কোনো ভুল বানানের লেখা না আসে।
-৯. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
+৯. ছবির প্রম্পট (`ai_image_prompt`): মানুষের ক্লোজ-আপ মুখ বা নেমপ্লেট ছাড়া পরিষ্কার টেকনোলজি, ডিভাইস, চিপ বা আধুনিক অফিসের দৃশ্য বর্ণনা করো, যাতে ছবিতে কোনো ভুল বানানের লেখা না আসে।
+১০. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
 {{
   "title": "কৌতূহল জাগানো খাঁটি বাংলা শিরোনাম",
-  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (কোনো সারসংক্ষেপ বক্স ছাড়া)",
+  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (কোনো সারসংক্ষেপ বক্স ছাড়া, এবং শেষে পাঠকদের জন্য ১টি আকর্ষণীয় প্রশ্নসহ)",
   "fb_caption": "ফেসবুকের জন্য ৩-৪ লাইনের কৌতূহল জাগানো বাংলা ক্যাপশন (১-২টি প্রাসঙ্গিক ইমোজি দিতে পারো)",
   "image_keyword": "2 to 3 specific English words for Openverse/Pixabay/Wikimedia photo search",
   "ai_image_prompt": "Detailed realistic tech/scene photo description in English without any text or nameplates",
@@ -177,7 +178,7 @@ def run_checkers(source_facts, article, current_ist):
     return fact_issues, style_issues
 
 def find_best_image(article, fallback_title):
-    """স্মার্ট ২-রাউন্ড আসল ছবি খোঁজা (ভিশন চেকারের পরামর্শসহ) -> Cloudflare AI -> Pollinations"""
+    """স্মার্ট ২-রাউন্ড আসল ছবি খোঁজা -> Cloudflare AI -> Pollinations (AI ছবিতে কোনো ক্যাপশন থাকবে না)"""
     seen_urls = set()
     suggested_kw = ""
 
@@ -204,11 +205,11 @@ def find_best_image(article, fallback_title):
         cf_prompt = f"{cf_prompt}, focus on {suggested_kw}"
     cf_url = generate_cloudflare_image(cf_prompt)
     if cf_url:
-        return cf_url, "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
+        return cf_url, ""
 
     log_trace("Image-Fallback", "Pollinations", "⚡ Last Backup", "Live upload allowed")
     poly_url = get_pollinations_url(cf_prompt)
-    return save_and_push_image_to_github(poly_url), "ছবি: AI দিয়ে তৈরি (প্রতীকী)"
+    return save_and_push_image_to_github(poly_url), ""
 
 def main():
     current_ist = get_india_datetime()
@@ -284,7 +285,6 @@ def main():
             article = fixed_article
             fact_issues, style_issues = run_checkers(source_facts, article, current_ist)
 
-    # শুধু বড় ফ্যাক্ট ভুল বা সংবেদনশীল খবর হলেই Draft হবে (স্টাইল অটো-রি-রাইট হয়ে যাওয়ায় আর অকারণে Draft হবে না)
     draft_reasons = list(fact_issues)
     if any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
         draft_reasons.append("সংবেদনশীল/স্বাস্থ্য বিষয়ক খবর")
@@ -292,11 +292,17 @@ def main():
     # ধাপ ৪: স্মার্ট ২-রাউন্ড আসল ছবি + Cloudflare AI ব্যাকআপ
     permanent_img_url, chosen_credit = find_best_image(article, news["title"])
 
+    # আসল ছবি হলে একদম ছোট ও হালকা ক্রেডিট, আর AI ছবি হলে কোনো ক্যাপশনই থাকবে না
+    credit_html = (
+        f'<p style="font-size:11px; color:#888888; margin-top:4px; text-align:right;">{chosen_credit}</p>'
+        if chosen_credit else ""
+    )
+
     source_name = news.get("source_name", "আন্তর্জাতিক সংবাদমাধ্যম")
     final_html = (
         f'<div style="text-align:center; margin-bottom:22px;">'
         f'<img src="{permanent_img_url}" alt="{article["title"]}" style="max-width:100%; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);" />'
-        f'<p style="font-size:13px; color:#555; margin-top:6px;"><i>{chosen_credit}</i></p>'
+        f'{credit_html}'
         f'</div>\n'
         f'<div style="font-size:17px; line-height:1.85; color:#111827;">\n'
         f'{article["html_content"]}\n'
@@ -310,7 +316,7 @@ def main():
     try:
         blog_url = publish_to_blogger(article["title"], final_html, article.get("tags", ["Tech"]), is_draft=is_draft)
         if news.get("link"):
-            history.append({"url": news["link"], "title": news["title"]})
+            history.append({"url": news["link"], "title": news["title"], "source": source_name})
             save_history(history)
     except Exception as e:
         send_telegram(f"❌ <b>Blogger Publish Failed!</b>\nError: {e}\n\n<pre>{get_trace_summary()}</pre>")
@@ -342,4 +348,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
