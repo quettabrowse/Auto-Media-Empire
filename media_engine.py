@@ -11,10 +11,12 @@ import feedparser
 from bs4 import BeautifulSoup
 from ai_engine import run_chain, extract_json, log_trace
 
-# শুধু Technology, AI, Science, Company Updates ও Popular Tech News
+# AI Updates + Technology + Science + Company Updates
 RSS_FEEDS = [
+    ("TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/"),
+    ("VentureBeat AI", "https://venturebeat.com/category/ai/feed/"),
+    ("MIT Tech Review", "https://www.technologyreview.com/feed/"),
     ("The Verge", "https://www.theverge.com/rss/index.xml"),
-    ("TechCrunch", "https://techcrunch.com/feed/"),
     ("ScienceDaily", "https://www.sciencedaily.com/rss/top/science.xml"),
     ("Wired", "https://www.wired.com/feed/rss"),
     ("Gadgets 360", "https://feeds.feedburner.com/gadgets360-latest")
@@ -99,7 +101,6 @@ def fetch_latest_news(history):
     feeds = list(RSS_FEEDS)
     random.shuffle(feeds)
 
-    # আগের পোস্ট যে সাইট থেকে হয়েছিল, তাকে সবার শেষে পাঠিয়ে দেওয়া (যাতে শুধু একটা সাইট না আসে)
     last_source = ""
     for item in reversed(history):
         if isinstance(item, dict) and item.get("source"):
@@ -154,7 +155,7 @@ def fetch_full_article(url, fallback_summary=""):
     return fallback_summary
 
 def get_stock_image_candidates(keyword):
-    """ধাপ ১: Openverse -> Pixabay -> Wikimedia Commons (ছোট ও পরিমিত ক্রেডিটসহ)"""
+    """ধাপ ১: Openverse -> Pixabay -> Wikimedia Commons"""
     candidates = []
 
     try:
@@ -270,3 +271,4 @@ def get_pollinations_url(ai_prompt):
         f"Editorial tech photography, realistic, high resolution, {ai_prompt}, strictly no text, no nameplate, no watermark"
     )
     return f"https://image.pollinations.ai/prompt/{clean_prompt}?width=1200&height=675&nologo=true"
+
