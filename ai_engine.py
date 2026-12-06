@@ -136,8 +136,8 @@ def call_cohere(system_prompt, user_prompt, temperature=0.4):
     raise Exception(f"HTTP {r.status_code}")
 
 def call_cloudflare(system_prompt, user_prompt):
-    acc_id = os.getenv("CF_ACCOUNT_ID")
-    token = os.getenv("CF_API_TOKEN")
+    acc_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    token = os.getenv("CLOUDFLARE_API_TOKEN")
     if not acc_id or not token:
         raise Exception("No CF Keys")
     url = f"https://api.cloudflare.com/client/v4/accounts/{acc_id}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
