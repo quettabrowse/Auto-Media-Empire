@@ -30,6 +30,13 @@ FACT_CHECK_CHAIN = [
     {"name": "cohere"}
 ]
 
+SOLVER_JUDGE_CHAIN = [
+    {"name": "gemini"},
+    {"name": "cohere"},
+    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"}
+]
+
 BENGALI_CHECK_CHAIN = [
     {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
     {"name": "cohere"},
@@ -51,13 +58,15 @@ def build_writer_sys(current_ist):
 ১. বর্তমান তারিখ মেনে চলা: আজ {current_ist}। কখনোই ২০২৪ বা পুরোনো কোনো সালের ঘটনাকে "গত মাসে", "সম্প্রতি" বা "আগামী জুলাইয়ে" বলে লিখবে না! পুরোনো প্রসঙ্গ এলে স্পষ্টভাবে পুরোনো ইতিহাস হিসেবে উল্লেখ করো।
 ২. ভদ্র, স্মার্ট ও কৌতূহল জাগানো শিরোনাম (Title): কাউকে অপমান, কটাক্ষ বা আক্রমণ না করে ভদ্র, বুদ্ধিদীপ্ত ও চমক জাগানো বাংলা শিরোনাম দাও—যাতে পাঠক আগ্রহ নিয়ে পড়তে শুরু করে। তবে সম্পাদক নির্দিষ্ট শিরোনাম দিলে সেটাই ব্যবহার করো।
 ৩. কোনো "খবরের সারসংক্ষেপ" বক্স দেবে না! সরাসরি ২-৩ লাইনের দারুণ, সহজ ও রোমাঞ্চকর শুরু দিয়ে লেখা শুরু করো।
-৪. একদম সহজ, প্রাণবন্ত ও উত্তেজনাপূর্ণ বাংলা: লেখাটা এমন সহজ, স্বাভাবিক ও গল্পের মতো ভাষায় লেখো যাতে একজন সাধারণ বা নন-টেকনিক্যাল মানুষও পড়ে একদম সহজে বুঝতে পারে এবং নতুন কিছু জানার উত্তেজনা অনুভব করে।
-   - GPU, Data Center, AI, Model, App, Chip-এর মতো পরিচিত শব্দগুলো স্বাভাবিক ভাবেই বাংলা (English) ফরম্যাটে ব্যবহার করো।
-   - কঠিন বা অচেনা কোনো টেকনিক্যাল/বৈজ্ঞানিক শব্দ এলে সাথে সাথেই ৩-৫ শব্দে সহজ উদাহরণ বা ব্যাখ্যা দিয়ে বুঝিয়ে দাও।
-   - যান্ত্রিক AI শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "অবশ্য কারণও রয়েছে") একদমই ব্যবহার করবে না।
-৫. লেখার দৈর্ঘ্য ও গভীরতা: আর্টিকেলটি কমপক্ষে ৬০০ থেকে ৮০০ শব্দ, বা তারও বেশি হবে। প্রতিটি অনুচ্ছেদে আসল তথ্য (তারিখ, সংখ্যা, কোম্পানির নাম ও মূল উক্তি) রাখো।
+৪. ১০০% মানুষের মতো স্বাভাবিক ও প্রাণবন্ত বাংলা (Humanistic Tone):
+   - পুরো লেখাটা এমনভাবে লেখো যেন একজন বাস্তব মানুষ বন্ধুর মতো গল্প শোনাচ্ছে—কোথাও যেন রোবটের অনুবাদ বা যান্ত্রিক AI-এর ছোঁয়া ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "অবশ্য কারণও রয়েছে") না থাকে।
+   - ব্র্যাকেটের (Brackets) ব্যালেন্সড নিয়ম: ফ্রি, পেইড, অ্যাপ, ফোন, টাকা, ভিডিও-র মতো অতি সহজ শব্দের পাশে অযথা ব্র্যাকেটে ইংরেজি লিখবে না। তবে কোনো কঠিন বা টেকনিক্যাল শব্দ এলে (যেমন প্যারামিটার, এক্সাফ্লপ, মাইক্রো-গ্রিড) পাঠককে সহজ করে বোঝানোর জন্য ব্র্যাকেটে ৩-৫ শব্দে তার সহজ ব্যাখ্যা অবশ্যই দেবে—তবে তা যেন অতিরিক্ত না হয়।
+   - GPU, Data Center, AI, Model, Chip-এর মতো পরিচিত টেক শব্দগুলো স্বাভাবিকভাবে ব্যবহার করো।
+   - শেষের প্রশ্ন বক্সটার ঠিক আগে ১-২ লাইন স্বাভাবিক মানুষের মতো নিজস্ব পর্যবেক্ষণ বা মতামত যোগ করো যাতে লেখাটা জ্যান্ত লাগে।
+৫. লেখার দৈর্ঘ্য ও প্যারাগ্রাফ:
+   - আর্টিকেলটি কমপক্ষে ৬০০ থেকে ৮০০ শব্দ, বা তারও বেশি হবে। প্রতিটি অনুচ্ছেদে আসল তথ্য (তারিখ, সংখ্যা, কোম্পানির নাম ও মূল উক্তি) রাখো।
+   - প্যারাগ্রাফগুলো স্বাভাবিক রাখো, তবে কোনো প্যারাগ্রাফ বা বড় বাক্য ৪-৫ লাইনের বেশি লম্বা হয়ে গেলে সেটি ভেঙে নতুন <p> ট্যাগে লেখো যাতে মোবাইলে পড়তে আরাম লাগে।
 ৬. পরিমিত ও সুন্দর HTML ডিজাইন:
-   - ছোট ছোট প্যারাগ্রাফে (<p> ট্যাগে) লেখো।
    - ২-৪টি পরিষ্কার সাব-হেডিং দাও এভাবে: <h2 style="color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:5px; margin-top:24px; font-size:21px;">...</h2>
    - গুরুত্বপূর্ণ কোনো উক্তি (Quote) থাকলে এভাবে দাও: <blockquote style="border-left:4px solid #0f4c81; padding:10px 15px; background:#f8fafc; color:#1e293b; margin:18px 0; font-style:italic;">...</blockquote>
    - আর্টিকেলের একদম শেষে পাঠকদের মতামত জানতে চেয়ে ১টি আকর্ষণীয় প্রশ্ন একটি সাধারণ ও পরিচ্ছন্ন বক্সে দাও ঠিক এভাবে:
@@ -146,7 +155,7 @@ def send_telegram(message):
         print(f"[Telegram Error]: {e}")
 
 def run_checkers(source_facts, article, current_ist):
-    """ব্যাক-ট্রান্সলেটর + ইংরেজি ফ্যাক্ট-চেকার (আসল ভুল) + বাংলা ও টাইটেল চেকার (স্টাইল)"""
+    """ব্যাক-ট্রান্সলেটর + ইংরেজি ফ্যাক্ট-চেকার + বাংলা ও টাইটেল চেকার"""
     trans_sys = "Translate the Bengali news article accurately into plain English, keeping all numbers, dates, names, and claims intact."
     translated_en, _ = run_chain("Translator", [
         {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True},
@@ -179,6 +188,31 @@ def run_checkers(source_facts, article, current_ist):
     if bn_json.get("status", "").upper() != "PASS":
         style_issues.append(f"বাংলা/টাইটেল মান: {bn_json.get('reason')}")
     return fact_issues, style_issues
+
+def judge_fact_dispute(source_facts, article, fact_issues, current_ist, is_custom=False):
+    """স্মার্ট Solver / Judge AI: চেকার নিজে ভুল বা পুরোনো তথ্যের ওপর ভিত্তি করে আপত্তি তুললে OVERRIDE করবে"""
+    judge_sys = (
+        f"Today's exact date in India is {current_ist}. You are the Chief Editor & Final Arbiter.\n"
+        "A Fact-Checker has flagged a Bengali article. Sometimes automated fact-checkers falsely reject valid articles "
+        "(especially on very recent 2026 tech/AI releases or custom topics) because one of the research snippets lacked data or was outdated.\n"
+        "- Reply OVERRIDE if the Fact-Checker's objection seems overly strict, pedantic, or caused by missing/outdated checker evidence, and the article is actually reasonable and safe to publish LIVE without changes.\n"
+        "- Reply FIX if the article contains a genuinely harmful, major factual blunder that truly needs rewriting.\n"
+        'Reply ONLY in JSON: {"decision": "OVERRIDE" or "FIX", "reason": "short reason"}'
+    )
+    user_p = (
+        f"Mode: {'Custom Topic' if is_custom else 'Auto RSS'}\n"
+        f"Fact-Checker Objection: {'; '.join(fact_issues)}\n\n"
+        f"Article Title: {article['title']}\n"
+        f"Article Excerpt: {article['html_content'][:4000]}\n\n"
+        f"Source Facts:\n{source_facts[:4000]}"
+    )
+    raw, _ = run_chain("Solver-Judge", SOLVER_JUDGE_CHAIN, judge_sys, user_p, temperature=0.1)
+    res = extract_json(raw)
+    if res and res.get("decision", "").upper() == "OVERRIDE":
+        log_trace("Solver-Judge", "Checker Overridden", "✅ LIVE", res.get("reason", "")[:45])
+        return True
+    log_trace("Solver-Judge", "Needs Fix", "🔄 Rewrite", (res or {}).get("reason", "")[:45])
+    return False
 
 def find_best_image(article, fallback_title):
     """স্মার্ট ২-রাউন্ড আসল ছবি খোঁজা -> Cloudflare AI -> Pollinations (AI ছবিতে কোনো ক্যাপশন থাকবে না)"""
@@ -269,10 +303,15 @@ def main():
         send_telegram(f"❌ <b>Writer Failed!</b>\nJSON পাওয়া যায়নি।\n\n<pre>{get_trace_summary()}</pre>")
         return
 
-    # ধাপ ৩: চেকার + অটো-রি-রাইট লুপ
+    # ধাপ ৩: চেকার + স্মার্ট Solver/Judge AI + অটো-রি-রাইট লুপ
     fact_issues, style_issues = run_checkers(source_facts, article, current_ist)
-    all_issues = fact_issues + style_issues
 
+    if fact_issues:
+        # প্রথমে Solver/Judge যাচাই করবে চেকার নিজেই ভুল করছে কি না
+        if judge_fact_dispute(source_facts, article, fact_issues, current_ist, is_custom=bool(custom_topic)):
+            fact_issues = []  # চেকারের ভুল আপত্তি বাতিল, লেখা বদলানো হবে না
+
+    all_issues = fact_issues + style_issues
     if all_issues:
         log_trace("Auto-Rewrite", "Triggered", "🔄 Fixing", "; ".join(all_issues)[:60])
         rewrite_prompt = (
@@ -280,13 +319,16 @@ def main():
             f"তুমি আগে এই বাংলা আর্টিকেলটি লিখেছিলে:\n{json.dumps(article, ensure_ascii=False)}\n\n"
             f"আমাদের চিফ এডিটর ও ফ্যাক্ট-চেকার নিচের ভুলগুলো ধরেছেন:\n- " + "\n- ".join(all_issues) + "\n\n"
             f"মূল তথ্য:\n{source_facts[:4000]}\n{editor_notes}\n\n"
-            "এখন তোমার আগের লেখাটির ভালো অংশ রেখে শুধু উপরের ভুলগুলো ঠিক করে আরও সহজ, প্রাণবন্ত, তথ্যসমৃদ্ধ ও বিস্তারিত (৬০০-৮০০ শব্দ বা তারও বেশি) করে একই JSON ফরম্যাটে আবার দাও।"
+            "এখন তোমার আগের লেখাটির ভালো অংশ রেখে শুধু উপরের ভুলগুলো ঠিক করে আরও সহজ, মানুষের মতো প্রাণবন্ত, তথ্যসমৃদ্ধ ও বিস্তারিত (৬০০-৮০০ শব্দ বা তারও বেশি) করে একই JSON ফরম্যাটে আবার দাও।"
         )
         fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, writer_sys, rewrite_prompt, temperature=0.65)
         fixed_article = extract_json(fixed_raw)
         if fixed_article and "title" in fixed_article and "html_content" in fixed_article:
             article = fixed_article
             fact_issues, style_issues = run_checkers(source_facts, article, current_ist)
+            if fact_issues:
+                if judge_fact_dispute(source_facts, article, fact_issues, current_ist, is_custom=bool(custom_topic)):
+                    fact_issues = []
 
     draft_reasons = list(fact_issues)
     if any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
@@ -301,6 +343,12 @@ def main():
     )
 
     source_name = news.get("source_name", "আন্তর্জাতিক সংবাদমাধ্যম")
+    source_link = news.get("link", "")
+    if source_link and source_link.startswith("http"):
+        source_html = f'<a href="{source_link}" target="_blank" rel="nofollow noopener noreferrer" style="color:#0f4c81; text-decoration:underline;">{source_name}</a>'
+    else:
+        source_html = source_name
+
     final_html = (
         f'<div style="text-align:center; margin-bottom:22px;">'
         f'<img src="{permanent_img_url}" alt="{article["title"]}" style="max-width:100%; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);" />'
@@ -308,7 +356,7 @@ def main():
         f'</div>\n'
         f'<div style="font-size:16px; line-height:1.75; color:#1f2937;">\n'
         f'{article["html_content"]}\n'
-        f'<p style="margin-top:24px; padding-top:12px; border-top:1px solid #e5e7eb; font-size:14px; color:#4b5563;"><strong>তথ্যসূত্র:</strong> {source_name}</p>\n'
+        f'<p style="margin-top:24px; padding-top:12px; border-top:1px solid #e5e7eb; font-size:14px; color:#4b5563;"><strong>তথ্যসূত্র:</strong> {source_html}</p>\n'
         f'</div>'
     )
 
