@@ -1,274 +1,214 @@
 import os
+import io
 import time
 import random
 import base64
-import subprocess
 import urllib.parse
-from datetime import datetime, timezone, timedelta
-from difflib import SequenceMatcher
 import requests
 import feedparser
 from bs4 import BeautifulSoup
-from ai_engine import run_chain, extract_json, log_trace
+from PIL import Image, ImageDraw, ImageFont
+from ai_engine import log_trace
 
-# AI Updates + Technology + Science + Company Updates
 RSS_FEEDS = [
     ("TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/"),
-    ("VentureBeat AI", "https://venturebeat.com/category/ai/feed/"),
     ("MIT Tech Review", "https://www.technologyreview.com/feed/"),
-    ("The Verge", "https://www.theverge.com/rss/index.xml"),
-    ("ScienceDaily", "https://www.sciencedaily.com/rss/top/science.xml"),
-    ("Wired", "https://www.wired.com/feed/rss"),
-    ("Gadgets 360", "https://feeds.feedburner.com/gadgets360-latest")
+    ("The Verge Tech", "https://www.theverge.com/rss/index.xml"),
+    ("Wired AI", "https://www.wired.com/feed/tag/ai/latest/rss"),
+    ("ScienceDaily", "https://www.sciencedaily.com/rss/top/technology.xml"),
+    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab")
 ]
 
-EVENT_CHECK_CHAIN = [
-    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
-    {"name": "cloudflare"},
-    {"name": "cohere"}
-]
-
-def is_same_event_ai(new_title, history):
-    """স্মার্ট AI চেকার: একই ঘটনা হলে বাদ দেবে, কিন্তু একই ব্যক্তি/কোম্পানির নতুন ঘটনা হলে অনুমতি দেবে"""
-    recent_titles = []
-    for item in history[-12:]:
-        if isinstance(item, dict) and item.get("title"):
-            recent_titles.append(item["title"])
-    if not recent_titles:
-        return False
-
-    sys_p = (
-        "You are a smart news editor preventing duplicate stories. "
-        "Compare the New Headline against the Recent Posted Headlines.\n"
-        "- Reply SAME if the New Headline is about the EXACT SAME specific event, hearing, announcement, or controversy (even if worded differently).\n"
-        "- Reply DIFFERENT if it is a genuinely different/new event, EVEN IF it involves the same person or company (e.g., 'Elon Musk Tesla meeting' vs 'Elon Musk SpaceX launch' = DIFFERENT).\n"
-        'Reply ONLY in JSON: {"verdict": "SAME" or "DIFFERENT", "reason": "short reason"}'
-    )
-    user_p = f"New Headline: {new_title}\n\nRecent Posted Headlines:\n- " + "\n- ".join(recent_titles)
-    raw, _ = run_chain("Event-Check", EVENT_CHECK_CHAIN, sys_p, user_p, temperature=0.1)
-    res = extract_json(raw)
-    if res and res.get("verdict", "").upper() == "SAME":
-        log_trace("Duplicate-AI", "Skipped Same Event", "⏭️ Skip", res.get("reason", "")[:45])
-        return True
-    return False
-
-def is_duplicate(url, title, history):
-    norm_title = title.lower().strip()
-    for item in history:
-        if isinstance(item, str):
-            if url and url == item:
-                return True
-        elif isinstance(item, dict):
-            if url and url == item.get("url"):
-                return True
-            old_title = item.get("title", "").lower().strip()
-            if old_title and SequenceMatcher(None, norm_title, old_title).ratio() > 0.65:
-                return True
-    return False
-
-def search_internet_context(query, max_results=5):
-    """ইন্টারনেট থেকে টপিকের বাড়তি তথ্য ও প্রমাণ খোঁজা (DuckDuckGo ফ্রি সার্চ)"""
+def scrape_article_text(url):
     try:
-        url = f"https://html.duckduckgo.com/html/?q={urllib.parse.quote(query)}"
-        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}, timeout=15)
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            snippets = [s.get_text(" ", strip=True) for s in soup.select(".result__snippet")[:max_results]]
-            if snippets:
-                log_trace("Web-Search", "DuckDuckGo", "✅ OK", f"{len(snippets)} results")
-                return "\n- ".join(snippets)
-    except Exception as e:
-        log_trace("Web-Search", "DuckDuckGo", "⚠️ Skip", str(e)[:35])
+            paras = [p.get_text(" ", strip=True) for p in soup.find_all("p") if len(p.get_text(strip=True)) > 40]
+            return "\n".join(paras[:18])[:5500]
+    except Exception:
+        pass
     return ""
 
-def fetch_custom_topic_data(topic):
-    """Custom Mode: তোমার দেওয়া টপিক নিয়ে ২ ধাপে ইন্টারনেট থেকে গভীর ও তাজা তথ্য সংগ্রহ"""
-    ist_year = datetime.now(timezone(timedelta(hours=5, minutes=30))).year
-    log_trace("Mode", "Custom-Topic", "✅ Active", topic[:40])
-    web_latest = search_internet_context(f"{topic} latest news update {ist_year}", max_results=5)
-    web_details = search_internet_context(f"{topic} details features explained", max_results=4)
-    combined = f"Latest Updates:\n{web_latest}\n\nDetailed Info:\n{web_details}".strip()
-    return {
-        "title": topic,
-        "link": "",
-        "content": combined if len(combined) > 100 else f"Topic requested by editor: {topic}",
-        "extra_web": combined,
-        "source_name": "ইন্টারনেট ও আন্তর্জাতিক সংবাদমাধ্যম"
-    }
-
 def fetch_latest_news(history):
-    """Auto Mode: সোর্স রোটেট (Shuffle) + AI স্মার্ট ইভেন্ট ডুপ্লিকেট চেক"""
+    posted_urls = {h.get("url") for h in history}
     feeds = list(RSS_FEEDS)
     random.shuffle(feeds)
-
-    last_source = ""
-    for item in reversed(history):
-        if isinstance(item, dict) and item.get("source"):
-            last_source = item["source"]
-            break
-    if last_source:
-        feeds.sort(key=lambda x: 1 if x[0] == last_source else 0)
 
     for source_name, feed_url in feeds:
         try:
             feed = feedparser.parse(feed_url)
             for entry in feed.entries[:6]:
                 link = entry.get("link", "")
-                title = entry.get("title", "")
-                if "live update" in title.lower() or "live blog" in title.lower():
+                title = entry.get("title", "").strip()
+                if not link or link in posted_urls:
                     continue
-                if link and not is_duplicate(link, title, history):
-                    if is_same_event_ai(title, history):
-                        continue
-                    full_text = fetch_full_article(link, entry.get("summary", ""))
-                    if len(full_text) > 400:
-                        log_trace("Source", source_name, "✅ Found", title[:35])
-                        extra_web = search_internet_context(title, max_results=4)
-                        return {
-                            "title": title,
-                            "link": link,
-                            "content": full_text,
-                            "extra_web": extra_web,
-                            "source_name": source_name
-                        }
-        except Exception as e:
-            log_trace("Source", source_name, "❌ ERR", str(e)[:35])
+                summary = BeautifulSoup(entry.get("summary", ""), "html.parser").get_text(" ", strip=True)
+                full_text = scrape_article_text(link)
+                content = full_text if len(full_text) > len(summary) else summary
+                if len(content) < 120:
+                    continue
+                log_trace("Source", source_name, "✅ Found", title[:45])
+                return {
+                    "title": title,
+                    "link": link,
+                    "source_name": source_name,
+                    "content": content,
+                    "extra_web": ""
+                }
+        except Exception:
+            continue
     return None
 
-def fetch_full_article(url, fallback_summary=""):
+def fetch_custom_topic_data(topic):
+    """Custom Topic-এর জন্য Google News RSS থেকে সাম্প্রতিক আসল খবর ও লিংক আনা"""
+    log_trace("Mode", "Custom-Topic", "✅ Active", topic[:45])
+    q = urllib.parse.quote(topic)
+    gnews_url = f"https://news.google.com/rss/search?q={q}&hl=en-IN&gl=IN&ceid=IN:en"
+    snippets = []
+    best_link = ""
+    best_source = "আন্তর্জাতিক সংবাদমাধ্যম"
+
     try:
-        r = requests.get(f"https://r.jina.ai/{url}", headers={"Accept": "text/plain"}, timeout=20)
-        if r.status_code == 200 and len(r.text) > 450:
-            return r.text[:7000]
-    except Exception:
-        pass
-    try:
-        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            paras = [p.get_text(" ", strip=True) for p in soup.find_all("p") if len(p.get_text()) > 40]
-            text = "\n".join(paras)
-            if len(text) > 350:
-                return text[:7000]
-    except Exception:
-        pass
-    return fallback_summary
+        feed = feedparser.parse(gnews_url)
+        for entry in feed.entries[:5]:
+            t = entry.get("title", "")
+            pub = entry.get("published", "")
+            src = entry.get("source", {}).get("title", "") if isinstance(entry.get("source"), dict) else ""
+            if not best_link and entry.get("link"):
+                best_link = entry.get("link")
+                if src:
+                    best_source = src
+            snippets.append(f"- [{pub}] {t} ({src})")
+        if snippets:
+            log_trace("Google-News-RSS", "Custom-Search", "✅ Found", f"{len(snippets)} headlines")
+    except Exception as e:
+        log_trace("Google-News-RSS", "Custom-Search", "⚠️ Skip", str(e)[:35])
+
+    return {
+        "title": topic,
+        "link": best_link,
+        "source_name": best_source,
+        "content": f"Custom Topic requested by Editor: {topic}",
+        "extra_web": "\n".join(snippets)
+    }
 
 def get_stock_image_candidates(keyword):
-    """ধাপ ১: Openverse -> Pixabay -> Wikimedia Commons"""
     candidates = []
-
+    q = urllib.parse.quote(keyword)
     try:
-        ov_url = f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(keyword)}&license_type=commercial&page_size=3"
-        r = requests.get(ov_url, headers={"User-Agent": "AutoMediaEmpireBot/2.5"}, timeout=15)
+        r = requests.get(f"https://api.openverse.org/v1/images/?q={q}&page_size=5", timeout=15)
         if r.status_code == 200:
-            for item in r.json().get("results", [])[:2]:
-                img_url = item.get("url", "")
-                creator = item.get("creator") or "Openverse"
-                lic = item.get("license", "CC").upper()
-                if img_url.lower().endswith((".jpg", ".jpeg", ".png")):
-                    candidates.append((img_url, f"Photo: {creator} / Openverse ({lic})"))
-                    break
-    except Exception as e:
-        log_trace("Image", "Openverse", "⚠️ Skip", str(e)[:35])
+            for item in r.json().get("results", []):
+                if item.get("url"):
+                    creator = item.get("creator") or "Openverse"
+                    candidates.append((item["url"], f"Photo: {creator} / Openverse"))
+    except Exception:
+        pass
+    return candidates[:4]
 
-    pixabay_key = os.getenv("PIXABAY_API_KEY")
-    if pixabay_key:
+def create_pro_thumbnail(img_bytes):
+    """Pillow দিয়ে ১৬:৯ প্রফেশনাল থাম্বনেইল (ডার্ক গ্রেডিয়েন্ট + THE DAILY INSIGHT ব্যাজ) বানানো"""
+    try:
+        img = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+        # ১৬:৯ রেশিওতে সেন্টার ক্রপ ও রিসাইজ (1280x720)
+        target_w, target_h = 1280, 720
+        src_ratio = img.width / img.height
+        tgt_ratio = target_w / target_h
+        if src_ratio > tgt_ratio:
+            new_w = int(img.height * tgt_ratio)
+            left = (img.width - new_w) // 2
+            img = img.crop((left, 0, left + new_w, img.height))
+        else:
+            new_h = int(img.width / tgt_ratio)
+            top = (img.height - new_h) // 2
+            img = img.crop((0, top, img.width, top + new_h))
+        img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+        # নিচে হালকা ডার্ক গ্রেডিয়েন্ট
+        overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+        for y in range(int(target_h * 0.65), target_h):
+            alpha = int(170 * ((y - target_h * 0.65) / (target_h * 0.35)))
+            draw.line([(0, y), (target_w, y)], fill=(10, 18, 30, alpha))
+
+        # ওপরে বামদিকে পরিষ্কার ব্র্যান্ড ব্যাজ
+        badge_text = "THE DAILY INSIGHT"
         try:
-            url = f"https://pixabay.com/api/?key={pixabay_key}&q={urllib.parse.quote(keyword)}&image_type=photo&orientation=horizontal&per_page=3"
-            hits = requests.get(url, timeout=15).json().get("hits", [])
-            if hits:
-                candidates.append((hits[0]["largeImageURL"], f"Photo: {hits[0].get('user', 'Pixabay')} / Pixabay"))
-        except Exception as e:
-            log_trace("Image", "Pixabay", "❌ ERR", str(e)[:35])
+            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26)
+        except Exception:
+            font = ImageFont.load_default()
 
-    try:
-        wm_url = (
-            "https://commons.wikimedia.org/w/api.php?action=query&generator=search"
-            f"&gsrsearch={urllib.parse.quote(keyword)}&gsrnamespace=6&gsrlimit=4"
-            "&prop=imageinfo&iiprop=url|extmetadata&format=json"
-        )
-        pages = requests.get(wm_url, headers={"User-Agent": "AutoMediaEmpireBot/2.5"}, timeout=15).json().get("query", {}).get("pages", {})
-        allowed = ["cc0", "cc by", "cc-by", "public domain"]
-        for _, p in pages.items():
-            info = p.get("imageinfo", [{}])[0]
-            img_url = info.get("url", "")
-            lic = info.get("extmetadata", {}).get("LicenseShortName", {}).get("value", "").lower()
-            if img_url.lower().endswith((".jpg", ".jpeg", ".png")) and any(a in lic for a in allowed):
-                candidates.append((img_url, f"Photo: Wikimedia Commons ({lic.upper()})"))
-                break
+        bbox = draw.textbbox((0, 0), badge_text, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        pad_x, pad_y = 20, 12
+        box = [32, 28, 32 + tw + pad_x * 2, 28 + th + pad_y * 2]
+        draw.rounded_rectangle(box, radius=8, fill=(15, 76, 129, 230))
+        draw.text((32 + pad_x, 28 + pad_y - 2), badge_text, font=font, fill=(255, 255, 255, 255))
+
+        # নিচে সরু নীল বর্ডার
+        draw.rectangle([0, target_h - 8, target_w, target_h], fill=(15, 76, 129, 255))
+
+        final_img = Image.alpha_composite(img, overlay).convert("RGB")
+        buf = io.BytesIO()
+        final_img.save(buf, format="JPEG", quality=88, optimize=True)
+        log_trace("Thumbnail-Maker", "Pillow-16:9", "✅ Styled")
+        return buf.getvalue()
     except Exception as e:
-        log_trace("Image", "Wikimedia", "❌ ERR", str(e)[:35])
+        log_trace("Thumbnail-Maker", "Pillow", "⚠️ Raw-Fallback", str(e)[:35])
+        return img_bytes
 
-    return candidates[:3]
-
-def _push_bytes_to_github(img_bytes, prefix="news"):
-    os.makedirs("images", exist_ok=True)
-    filename = f"{prefix}_{int(time.time())}.jpg"
-    filepath = os.path.join("images", filename)
-    with open(filepath, "wb") as f:
-        f.write(img_bytes)
-
-    subprocess.run(["git", "config", "--global", "user.name", "Auto-Media-Bot"], check=False)
-    subprocess.run(["git", "config", "--global", "user.email", "bot@users.noreply.github.com"], check=False)
-    subprocess.run(["git", "add", filepath], check=True)
-    subprocess.run(["git", "commit", "-m", f"Add image {filename} [skip ci]"], check=True)
-    subprocess.run(["git", "push"], check=True)
-
-    repo = os.getenv("GITHUB_REPOSITORY", "quettabrowse/Auto-Media-Empire")
-    raw_url = f"https://raw.githubusercontent.com/{repo}/main/images/{filename}"
-    log_trace("GitHub-Img", "Push", "✅ OK", filename)
-    time.sleep(3)
-    return raw_url
-
-def save_and_push_image_to_github(image_url):
-    try:
-        r = requests.get(image_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=25)
-        if r.status_code != 200 or len(r.content) < 4000:
-            log_trace("GitHub-Img", "Download", "❌ FAIL", f"HTTP {r.status_code}")
-            return image_url
-        return _push_bytes_to_github(r.content, prefix="news")
-    except Exception as e:
-        log_trace("GitHub-Img", "Push", "⚠️ Fallback URL", str(e)[:40])
-        return image_url
-
-def generate_cloudflare_image(ai_prompt):
-    """ধাপ ২: Cloudflare AI (নেমপ্লেট ও লেখা সম্পূর্ণ নিষিদ্ধ করে পরিষ্কার ছবি বানানো)"""
-    acc_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
-    token = os.getenv("CLOUDFLARE_API_TOKEN")
-    if not acc_id or not token:
+def push_bytes_to_github(img_bytes, prefix="thumb"):
+    repo = os.getenv("GITHUB_REPOSITORY")
+    token = os.getenv("GITHUB_TOKEN")
+    if not repo or not token:
         return None
-
-    clean_prompt = (
-        f"Editorial technology and science photography, ultra realistic, clean studio lighting, {ai_prompt}, "
-        "strictly no text, no nameplate, no letters, no words, no signboards, no labels, no watermark"
-    )
-    models = ["@cf/black-forest-labs/flux-1-schnell", "@cf/stabilityai/stable-diffusion-xl-base-1.0"]
-
-    for m in models:
-        try:
-            url = f"https://api.cloudflare.com/client/v4/accounts/{acc_id}/ai/run/{m}"
-            headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-            r = requests.post(url, headers=headers, json={"prompt": clean_prompt}, timeout=55)
-            if r.status_code == 200:
-                ctype = r.headers.get("Content-Type", "")
-                if "application/json" in ctype:
-                    b64 = r.json().get("result", {}).get("image")
-                    if b64:
-                        log_trace("AI-Image", f"Cloudflare/{m.split('/')[-1]}", "✅ OK")
-                        return _push_bytes_to_github(base64.b64decode(b64), prefix="cf_ai")
-                elif len(r.content) > 5000:
-                    log_trace("AI-Image", f"Cloudflare/{m.split('/')[-1]}", "✅ OK")
-                    return _push_bytes_to_github(r.content, prefix="cf_ai")
-            log_trace("AI-Image", f"Cloudflare/{m.split('/')[-1]}", "❌ FAIL", f"HTTP {r.status_code}")
-        except Exception as e:
-            log_trace("AI-Image", "Cloudflare", "❌ ERR", str(e)[:40])
+    styled_bytes = create_pro_thumbnail(img_bytes)
+    fname = f"images/{prefix}_{int(time.time())}.jpg"
+    url = f"https://api.github.com/repos/{repo}/contents/{fname}"
+    headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
+    payload = {
+        "message": f"Add thumbnail {fname} [skip ci]",
+        "content": base64.b64encode(styled_bytes).decode("utf-8")
+    }
+    r = requests.put(url, headers=headers, json=payload, timeout=30)
+    if r.status_code in (200, 201):
+        raw_url = f"https://raw.githubusercontent.com/{repo}/main/{fname}"
+        log_trace("GitHub-Img", "Push", "✅ OK", fname.split("/")[-1])
+        return raw_url
+    log_trace("GitHub-Img", "Push", "❌ FAIL", f"HTTP {r.status_code}")
     return None
 
-def get_pollinations_url(ai_prompt):
-    """ধাপ ৩: শেষ ব্যাকআপ Pollinations AI"""
-    clean_prompt = urllib.parse.quote(
-        f"Editorial tech photography, realistic, high resolution, {ai_prompt}, strictly no text, no nameplate, no watermark"
-    )
-    return f"https://image.pollinations.ai/prompt/{clean_prompt}?width=1200&height=675&nologo=true"
+def save_and_push_image_to_github(img_url):
+    try:
+        r = requests.get(img_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        if r.status_code == 200 and len(r.content) > 5000:
+            pushed = push_bytes_to_github(r.content, prefix="news")
+            if pushed:
+                return pushed
+        else:
+            log_trace("GitHub-Img", "Download", "❌ FAIL", f"HTTP {r.status_code}")
+    except Exception as e:
+        log_trace("GitHub-Img", "Download", "❌ ERR", str(e)[:35])
+    return img_url
 
+def generate_cloudflare_image(prompt):
+    acc_id = os.getenv("CF_ACCOUNT_ID")
+    token = os.getenv("CF_API_TOKEN")
+    if not acc_id or not token:
+        return None
+    try:
+        url = f"https://api.cloudflare.com/client/v4/accounts/{acc_id}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+        r = requests.post(url, headers={"Authorization": f"Bearer {token}"}, json={"prompt": prompt}, timeout=45)
+        if r.status_code == 200:
+            b64_img = r.json()["result"]["image"]
+            log_trace("AI-Image", "Cloudflare/flux-1-schnell", "✅ OK")
+            return push_bytes_to_github(base64.b64decode(b64_img), prefix="cf_ai")
+    except Exception as e:
+        log_trace("AI-Image", "Cloudflare", "❌ FAIL", str(e)[:35])
+    return None
+
+def get_pollinations_url(prompt):
+    q = urllib.parse.quote(prompt[:220])
+    return f"https://image.pollinations.ai/prompt/{q}?width=1280&height=720&nologo=true"
+                
