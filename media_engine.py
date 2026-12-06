@@ -3,6 +3,7 @@ import io
 import time
 import random
 import base64
+import subprocess
 import urllib.parse
 import requests
 import feedparser
@@ -61,7 +62,6 @@ def fetch_latest_news(history):
     return None
 
 def fetch_custom_topic_data(topic):
-    """Custom Topic-এর জন্য Google News RSS থেকে সাম্প্রতিক আসল খবর ও লিংক আনা"""
     log_trace("Mode", "Custom-Topic", "✅ Active", topic[:45])
     q = urllib.parse.quote(topic)
     gnews_url = f"https://news.google.com/rss/search?q={q}&hl=en-IN&gl=IN&ceid=IN:en"
@@ -111,7 +111,6 @@ def create_pro_thumbnail(img_bytes):
     """Pillow দিয়ে ১৬:৯ প্রফেশনাল থাম্বনেইল (ডার্ক গ্রেডিয়েন্ট + THE DAILY INSIGHT ব্যাজ) বানানো"""
     try:
         img = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
-        # ১৬:৯ রেশিওতে সেন্টার ক্রপ ও রিসাইজ (1280x720)
         target_w, target_h = 1280, 720
         src_ratio = img.width / img.height
         tgt_ratio = target_w / target_h
@@ -125,14 +124,12 @@ def create_pro_thumbnail(img_bytes):
             img = img.crop((0, top, img.width, top + new_h))
         img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
 
-        # নিচে হালকা ডার্ক গ্রেডিয়েন্ট
         overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
         for y in range(int(target_h * 0.65), target_h):
             alpha = int(170 * ((y - target_h * 0.65) / (target_h * 0.35)))
             draw.line([(0, y), (target_w, y)], fill=(10, 18, 30, alpha))
 
-        # ওপরে বামদিকে পরিষ্কার ব্র্যান্ড ব্যাজ
         badge_text = "THE DAILY INSIGHT"
         try:
             font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26)
@@ -145,8 +142,6 @@ def create_pro_thumbnail(img_bytes):
         box = [32, 28, 32 + tw + pad_x * 2, 28 + th + pad_y * 2]
         draw.rounded_rectangle(box, radius=8, fill=(15, 76, 129, 230))
         draw.text((32 + pad_x, 28 + pad_y - 2), badge_text, font=font, fill=(255, 255, 255, 255))
-
-        # নিচে সরু নীল বর্ডার
         draw.rectangle([0, target_h - 8, target_w, target_h], fill=(15, 76, 129, 255))
 
         final_img = Image.alpha_composite(img, overlay).convert("RGB")
@@ -159,25 +154,26 @@ def create_pro_thumbnail(img_bytes):
         return img_bytes
 
 def push_bytes_to_github(img_bytes, prefix="thumb"):
-    repo = os.getenv("GITHUB_REPOSITORY")
-    token = os.getenv("GITHUB_TOKEN")
-    if not repo or not token:
-        return None
-    styled_bytes = create_pro_thumbnail(img_bytes)
-    fname = f"images/{prefix}_{int(time.time())}.jpg"
-    url = f"https://api.github.com/repos/{repo}/contents/{fname}"
-    headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
-    payload = {
-        "message": f"Add thumbnail {fname} [skip ci]",
-        "content": base64.b64encode(styled_bytes).decode("utf-8")
-    }
-    r = requests.put(url, headers=headers, json=payload, timeout=30)
-    if r.status_code in (200, 201):
+    repo = os.getenv("GITHUB_REPOSITORY", "quettabrowse/Auto-Media-Empire")
+    try:
+        styled_bytes = create_pro_thumbnail(img_bytes)
+        os.makedirs("images", exist_ok=True)
+        fname = f"images/{prefix}_{int(time.time())}.jpg"
+        with open(fname, "wb") as f:
+            f.write(styled_bytes)
+
+        subprocess.run(["git", "config", "--global", "user.name", "Auto-Media-Bot"], check=False)
+        subprocess.run(["git", "config", "--global", "user.email", "bot@users.noreply.github.com"], check=False)
+        subprocess.run(["git", "add", fname], check=True)
+        subprocess.run(["git", "commit", "-m", f"Add thumbnail {fname} [skip ci]"], check=True)
+        subprocess.run(["git", "push"], check=True)
+
         raw_url = f"https://raw.githubusercontent.com/{repo}/main/{fname}"
         log_trace("GitHub-Img", "Push", "✅ OK", fname.split("/")[-1])
         return raw_url
-    log_trace("GitHub-Img", "Push", "❌ FAIL", f"HTTP {r.status_code}")
-    return None
+    except Exception as e:
+        log_trace("GitHub-Img", "Push", "❌ FAIL", str(e)[:40])
+        return None
 
 def save_and_push_image_to_github(img_url):
     try:
@@ -193,9 +189,10 @@ def save_and_push_image_to_github(img_url):
     return img_url
 
 def generate_cloudflare_image(prompt):
-    acc_id = os.getenv("CF_ACCOUNT_ID")
-    token = os.getenv("CF_API_TOKEN")
+    acc_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    token = os.getenv("CLOUDFLARE_API_TOKEN")
     if not acc_id or not token:
+        log_trace("AI-Image", "Cloudflare", "⚠️ Skip", "No Keys")
         return None
     try:
         url = f"https://api.cloudflare.com/client/v4/accounts/{acc_id}/ai/run/@cf/black-forest-labs/flux-1-schnell"
@@ -204,11 +201,12 @@ def generate_cloudflare_image(prompt):
             b64_img = r.json()["result"]["image"]
             log_trace("AI-Image", "Cloudflare/flux-1-schnell", "✅ OK")
             return push_bytes_to_github(base64.b64decode(b64_img), prefix="cf_ai")
+        log_trace("AI-Image", "Cloudflare", "❌ FAIL", f"HTTP {r.status_code}")
     except Exception as e:
         log_trace("AI-Image", "Cloudflare", "❌ FAIL", str(e)[:35])
     return None
 
 def get_pollinations_url(prompt):
     q = urllib.parse.quote(prompt[:220])
+    log_trace("Image-Fallback", "Pollinations", "⚡ Used")
     return f"https://image.pollinations.ai/prompt/{q}?width=1280&height=720&nologo=true"
-                
