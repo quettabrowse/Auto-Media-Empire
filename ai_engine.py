@@ -26,9 +26,14 @@ def extract_json(text):
         if start != -1 and end != -1:
             text = text[start:end + 1]
     try:
-        return json.loads(text)
+        return json.loads(text, strict=False)
     except Exception:
-        return None
+        try:
+            # অযাচিত কন্ট্রোল ক্যারেক্টার পরিষ্কার করে আবার চেষ্টা
+            cleaned = re.sub(r'[\x00-\x1f]+', ' ', text)
+            return json.loads(cleaned, strict=False)
+        except Exception:
+            return None
 
 def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False):
     api_key = os.getenv("GEMINI_API_KEY")
@@ -36,12 +41,16 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False):
         return None, "No GEMINI_API_KEY"
 
     models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]
+    gen_config = {"temperature": temperature}
+    if not use_search and "JSON" in system_prompt:
+        gen_config["responseMimeType"] = "application/json"
+
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
         payload = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {"temperature": temperature}
+            "generationConfig": gen_config
         }
         if use_search:
             payload["tools"] = [{"google_search": {}}]
@@ -54,7 +63,6 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False):
                 parts = cand.get("content", {}).get("parts", [])
                 text = "\n".join(p.get("text", "") for p in parts if "text" in p).strip()
                 if text:
-                    # লাইভ সার্চ থেকে পাওয়া সোর্স লিংকগুলোও সংগ্রহ করা
                     sources = []
                     grounding = cand.get("groundingMetadata", {})
                     for chunk in grounding.get("groundingChunks", []):
@@ -195,7 +203,8 @@ def vision_check(image_url, title, caption=""):
                     {"text": prompt},
                     {"inline_data": {"mime_type": mime, "data": b64}}
                 ]
-            }]
+            }],
+            "generationConfig": {"responseMimeType": "application/json"}
         }
         r = requests.post(url, json=payload, timeout=30)
         if r.status_code == 200:
@@ -210,4 +219,4 @@ def vision_check(image_url, title, caption=""):
     except Exception as e:
         log_trace("Vision", "Gemini-Vision", "❌ ERR", str(e)[:40])
     return True, "Vision skipped", "", ""
-        
+            
