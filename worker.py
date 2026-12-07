@@ -58,16 +58,16 @@ def build_writer_sys(current_ist):
 ৩. কোনো "খবরের সারসংক্ষেপ" বা "এক নজরে" বক্স দেবে না! সরাসরি ২-৩ লাইনের দারুণ, সহজ ও রোমাঞ্চকর শুরু দিয়ে লেখা শুরু করো।
 ৪. ১০০% মানুষের মতো স্বাভাবিক ও কথ্য বাংলা (Humanistic Tone):
    - প্রতিটি বাক্য যেন ছোট, সহজ ও ঝরঝরে হয়। অযথা লম্বা যৌগিক বাক্য বা ভারী কাব্যিক শব্দ ("তীব্র উল্লম্ফনের উল্টো পিঠে", "বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে") একদম বাদ দাও।
-   - ব্র্যাকেটের (Brackets) ব্যালেন্সড নিয়ম: ফ্রি, পেইড, অ্যাপ, ফোন, টাকা-র মতো অতি সহজ শব্দের পাশে অযথা ব্র্যাকেটে ইংরেজি লিখবে না। তবে কোনো কঠিন টেকনিক্যাল শব্দ বা ইংরেজি ফ্রেজ এলে (যেমন প্যারামিটার, এক্সাফ্লপ, কিল-সুইচ) পাঠককে সহজ করে বোঝানোর জন্য ব্র্যাকেটে তার সহজ বাংলা অর্থ অবশ্যই দেবে।
+   - গুরুত্বপূর্ণ ইংরেজি নাম ও ব্র্যাকেট (Brackets) নিয়ম: ফ্রি, পেইড, অ্যাপ, ফোন, টাকা-র মতো অতি সাধারণ শব্দের পাশে অযথা ব্র্যাকেট দেবে না। তবে গুরুত্বপূর্ণ ইংরেজি নাম, কোম্পানি/প্রজেক্ট বা টেকনোলজি শব্দের ক্ষেত্রে অবশ্যই 'বাংলা (English)' ফরম্যাট রাখবে (যেমন: ওপেনএআই (OpenAI), কোয়ান্টাম কম্পিউটিং (Quantum Computing)) এবং কঠিন টেকনিক্যাল শব্দ এলে পাঠককে সহজে বোঝাতে ব্র্যাকেটে তার সহজ বাংলা অর্থও দেবে।
    - শেষের প্রশ্ন বক্সটার ঠিক আগে ১-২ লাইন স্বাভাবিক মানুষের মতো নিজস্ব পর্যবেক্ষণ বা মতামত যোগ করো যাতে লেখাটা জ্যান্ত লাগে।
 ৫. লেখার দৈর্ঘ্য ও প্যারাগ্রাফ:
    - আর্টিকেলটি কমপক্ষে ৬০০ থেকে ৮০০ শব্দ বা তার বেশি হবে।
    - প্যারাগ্রাফগুলো স্বাভাবিক রাখো, তবে কোনো প্যারাগ্রাফ ৪-৫ লাইনের বেশি লম্বা হলে সেটি ভেঙে নতুন <p> ট্যাগে লেখো।
 ৬. পরিমিত ও সুন্দর HTML ডিজাইন:
-   - ২-৪টি পরিষ্কার সাব-হেডিং: <h2 style="color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:5px; margin-top:24px; font-size:21px;">...</h2>
-   - গুরুত্বপূর্ণ কোনো উক্তি: <blockquote style="border-left:4px solid #0f4c81; padding:10px 15px; background:#f8fafc; color:#1e293b; margin:18px 0; font-style:italic;">...</blockquote>
+   - ২-৪টি পরিষ্কার সাব-হেডিং: <h2 style="font-family: Arial, sans-serif; color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:5px; margin-top:24px; font-size:21px;">...</h2>
+   - গুরুত্বপূর্ণ কোনো উক্তি: <blockquote style="font-family: Arial, sans-serif; border-left:4px solid #0f4c81; padding:10px 15px; background:#f8fafc; color:#1e293b; margin:18px 0; font-style:italic;">...</blockquote>
    - আর্টিকেলের একদম শেষে পরিচ্ছন্ন প্রশ্ন বক্স:
-     <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:22px; color:#1e293b;"><strong>আপনার কী মনে হয়?</strong> এখানে তোমার আকর্ষণীয় প্রশ্নটি লেখো এবং কমেন্টে মতামত জানাতে বলো।</div>
+     <div style="font-family: Arial, sans-serif; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:22px; color:#1e293b;"><strong>আপনার কী মনে হয়?</strong> এখানে তোমার আকর্ষণীয় প্রশ্নটি লেখো এবং কমেন্টে মতামত জানাতে বলো।</div>
    - কখনোই <h1> ট্যাগ বা আর্টিকেলের ভেতরে ইমোজি দেবে না।
 ৭. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
 {{
@@ -302,7 +302,7 @@ def main():
         draft_reasons.append("সংবেদনশীল/স্বাস্থ্য বিষয়ক খবর")
 
     permanent_img_url, chosen_credit = find_best_image(article, news["title"])
-    credit_html = f'<p style="font-size:11px; color:#888888; margin-top:4px; text-align:right;">{chosen_credit}</p>' if chosen_credit else ""
+    credit_html = f'<p style="font-family: Arial, sans-serif; font-size:11px; color:#888888; margin-top:4px; text-align:right;">{chosen_credit}</p>' if chosen_credit else ""
 
     source_name = news.get("source_name", "আন্তর্জাতিক সংবাদমাধ্যম")
     source_link = news.get("link", "")
@@ -312,23 +312,27 @@ def main():
         source_html = source_name
 
     final_html = (
+        f'<div style="font-family: Arial, sans-serif;">\n'
         f'<div style="text-align:center; margin-bottom:22px;">'
         f'<img src="{permanent_img_url}" alt="{article["title"]}" style="max-width:100%; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);" />'
         f'{credit_html}'
         f'</div>\n'
-        f'<div style="font-size:16px; line-height:1.75; color:#1f2937;">\n'
+        f'<div style="font-family: Arial, sans-serif; font-size:16px; line-height:1.75; color:#1f2937;">\n'
         f'{article["html_content"]}\n'
-        f'<p style="margin-top:24px; padding-top:12px; border-top:1px solid #e5e7eb; font-size:14px; color:#4b5563;"><strong>তথ্যসূত্র:</strong> {source_html}</p>\n'
+        f'<p style="font-family: Arial, sans-serif; margin-top:24px; padding-top:12px; border-top:1px solid #e5e7eb; font-size:14px; color:#4b5563;"><strong>তথ্যসূত্র:</strong> {source_html}</p>\n'
+        f'</div>\n'
         f'</div>'
     )
 
     is_draft = len(draft_reasons) > 0
     try:
         blog_url = publish_to_blogger(article["title"], final_html, article.get("tags", ["Tech"]), is_draft=is_draft)
+        log_trace("Blogger", "Publish", "📝 DRAFT" if is_draft else "✅ LIVE")
         if news.get("link"):
             history.append({"url": news["link"], "title": news["title"], "source": source_name})
             save_history(history)
     except Exception as e:
+        log_trace("Blogger", "Publish", "❌ FAIL", str(e)[:40])
         send_telegram(f"❌ <b>Blogger Publish Failed!</b>\nError: {e}\n\n<pre>{get_trace_summary()}</pre>")
         return
 
@@ -336,8 +340,12 @@ def main():
     if not is_draft:
         try:
             fb_status = publish_to_facebook(permanent_img_url, article.get("fb_caption", article["title"]), blog_url)
+            log_trace("Facebook", "Post+Comment", "✅ OK")
         except Exception as e:
             fb_status = f"Failed ({e})"
+            log_trace("Facebook", "Post+Comment", "❌ FAIL", str(e)[:40])
+    else:
+        log_trace("Facebook", "Post", "⏭️ Skipped", "Draft")
 
     status_badge = "📝 DRAFT" if is_draft else "🚀 LIVE"
     mode_tag = "🎯 Custom" if custom_topic else "🤖 Auto"
@@ -358,3 +366,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
