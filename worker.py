@@ -14,7 +14,7 @@ from media_engine import (
 )
 
 HISTORY_FILE = "posted_history.json"
-SENSITIVE_WORDS = ["cancer", "medicine", "vaccine", "hospital", "death", "suicide", "doctor", "স্বাস্থ্য", "ওষুধ", "চিকিৎসা", "মৃত্যু"]
+SENSITIVE_WORDS = []
 
 WRITER_CHAIN = [
     {"name": "gemini"},
