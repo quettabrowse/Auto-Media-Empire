@@ -29,7 +29,6 @@ def extract_json(text):
         return json.loads(text, strict=False)
     except Exception:
         try:
-            # অযাচিত কন্ট্রোল ক্যারেক্টার পরিষ্কার করে আবার চেষ্টা
             cleaned = re.sub(r'[\x00-\x1f]+', ' ', text)
             return json.loads(cleaned, strict=False)
         except Exception:
@@ -40,7 +39,7 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False):
     if not api_key:
         return None, "No GEMINI_API_KEY"
 
-    models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]
+    models = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"]
     gen_config = {"temperature": temperature}
     if not use_search and "JSON" in system_prompt:
         gen_config["responseMimeType"] = "application/json"
@@ -79,7 +78,6 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False):
     return None, "Gemini Failed"
 
 def gemini_live_search(query, current_ist):
-    """সরাসরি Gemini API-এর লাইভ Google Search Grounding দিয়ে ২০২৬-এর আসল তথ্য আনা"""
     sys_p = (
         f"Today's exact date in India is {current_ist}. "
         "You are a live news researcher with real-time Google Search access. "
@@ -196,27 +194,28 @@ def vision_check(image_url, title, caption=""):
             "Check if this image is clear, watermark-free, has no gibberish text, and visually matches the news topic. "
             'Reply ONLY in JSON: {"pass": true/false, "reason": "short reason", "better_keyword": "2-3 English search words if false"}'
         )
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
-        payload = {
-            "contents": [{
-                "parts": [
-                    {"text": prompt},
-                    {"inline_data": {"mime_type": mime, "data": b64}}
-                ]
-            }],
-            "generationConfig": {"responseMimeType": "application/json"}
-        }
-        r = requests.post(url, json=payload, timeout=30)
-        if r.status_code == 200:
-            txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-            res = extract_json(txt)
-            if res:
-                if res.get("pass"):
-                    log_trace("Vision", "Gemini-2.5", "✅ PASS", res.get("reason", "")[:50])
-                    return True, res.get("reason", ""), "", ""
-                log_trace("Vision", "Gemini-2.5", "⚠️ REJECT", res.get("reason", "")[:50])
-                return False, res.get("reason", ""), "", res.get("better_keyword", "")
+        for v_model in ["gemini-4-hydrogen", "gemini-2.5-flash"]:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
+            payload = {
+                "contents": [{
+                    "parts": [
+                        {"text": prompt},
+                        {"inline_data": {"mime_type": mime, "data": b64}}
+                    ]
+                }],
+                "generationConfig": {"responseMimeType": "application/json"}
+            }
+            r = requests.post(url, json=payload, timeout=30)
+            if r.status_code == 200:
+                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                res = extract_json(txt)
+                if res:
+                    if res.get("pass"):
+                        log_trace("Vision", v_model, "✅ PASS", res.get("reason", "")[:50])
+                        return True, res.get("reason", ""), "", ""
+                    log_trace("Vision", v_model, "⚠️ REJECT", res.get("reason", "")[:50])
+                    return False, res.get("reason", ""), "", res.get("better_keyword", "")
     except Exception as e:
         log_trace("Vision", "Gemini-Vision", "❌ ERR", str(e)[:40])
     return True, "Vision skipped", "", ""
-            
+        
