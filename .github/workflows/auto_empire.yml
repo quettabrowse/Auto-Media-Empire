@@ -1,6 +1,9 @@
 name: Auto Media Empire Manual Bot
 
 on:
+  schedule:
+    # IST (Kolkata): 8:00 AM, 11:00 AM, 2:00 PM, 4:00 PM, 7:00 PM, 10:00 PM
+    - cron: '30 2,5,8,10,13,16 * * *'
   workflow_dispatch:
     inputs:
       custom_topic:
