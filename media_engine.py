@@ -17,7 +17,9 @@ RSS_FEEDS = [
     ("The Verge Tech", "https://www.theverge.com/rss/index.xml"),
     ("Wired AI", "https://www.wired.com/feed/tag/ai/latest/rss"),
     ("ScienceDaily", "https://www.sciencedaily.com/rss/top/technology.xml"),
-    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab")
+    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab"),
+    ("VentureBeat AI", "https://venturebeat.com/category/ai/feed/"),
+    ("Space.com", "https://www.space.com/feeds/all")
 ]
 
 def scrape_article_text(url):
@@ -96,8 +98,23 @@ def fetch_custom_topic_data(topic):
 def get_stock_image_candidates(keyword):
     candidates = []
     q = urllib.parse.quote(keyword)
+
+    # ১. Pixabay (হাই-কোয়ালিটি ফ্রি ছবি)
+    px_key = os.getenv("PIXABAY_API_KEY")
+    if px_key:
+        try:
+            r = requests.get(f"https://pixabay.com/api/?key={px_key}&q={q}&image_type=photo&orientation=horizontal&per_page=4", timeout=15)
+            if r.status_code == 200:
+                for hit in r.json().get("hits", []):
+                    if hit.get("largeImageURL"):
+                        user = hit.get("user") or "Pixabay"
+                        candidates.append((hit["largeImageURL"], f"Photo: {user} / Pixabay"))
+        except Exception:
+            pass
+
+    # ২. Openverse ব্যাকআপ
     try:
-        r = requests.get(f"https://api.openverse.org/v1/images/?q={q}&page_size=5", timeout=15)
+        r = requests.get(f"https://api.openverse.org/v1/images/?q={q}&page_size=4", timeout=15)
         if r.status_code == 200:
             for item in r.json().get("results", []):
                 if item.get("url"):
@@ -105,10 +122,9 @@ def get_stock_image_candidates(keyword):
                     candidates.append((item["url"], f"Photo: {creator} / Openverse"))
     except Exception:
         pass
-    return candidates[:4]
+    return candidates[:5]
 
 def create_pro_thumbnail(img_bytes):
-    """Pillow দিয়ে ১৬:৯ প্রফেশনাল থাম্বনেইল (ডার্ক গ্রেডিয়েন্ট + THE DAILY INSIGHT ব্যাজ) বানানো"""
     try:
         img = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
         target_w, target_h = 1280, 720
@@ -210,3 +226,4 @@ def get_pollinations_url(prompt):
     q = urllib.parse.quote(prompt[:220])
     log_trace("Image-Fallback", "Pollinations", "⚡ Used")
     return f"https://image.pollinations.ai/prompt/{q}?width=1280&height=720&nologo=true"
+            
