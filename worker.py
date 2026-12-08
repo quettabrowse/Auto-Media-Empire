@@ -16,8 +16,10 @@ from media_engine import (
 HISTORY_FILE = "posted_history.json"
 SENSITIVE_WORDS = []
 
-WRITER_CHAIN = [
+WRITER_CHAIN = WRITER_CHAIN = [
     {"name": "gemini"},
+    {"name": "cohere"},
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
     {"name": "kilo", "url": "https://ai-gateway.kilo.ai/api/v1", "model": "kilo-auto/free", "keyless": True},
     {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"}
