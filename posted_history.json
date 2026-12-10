@@ -187,5 +187,10 @@
     "url": "https://www.theverge.com/news/1053008/xbox-custom-dynamic-backgrounds-app-windows",
     "title": "Xbox now lets you create custom Dynamic Backgrounds with a Windows app",
     "source": "The Verge Tech"
+  },
+  {
+    "url": "https://arstechnica.com/information-technology/2026/12/backblaze-customer-found-a-tracking-pixel-that-sent-user-file-names-to-linkedin/",
+    "title": "Backblaze customer found a tracking pixel that sent user file names to LinkedIn",
+    "source": "Ars Technica"
   }
 ]
