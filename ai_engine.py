@@ -34,14 +34,14 @@ def extract_json(text):
         except Exception:
             return None
 
-def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False):
+def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, require_json=False):
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         return None, "No GEMINI_API_KEY"
 
-    models = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"]
-    gen_config = {"temperature": temperature}
-    if not use_search and "JSON" in system_prompt:
+    models = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-2.5-flash"]
+    gen_config = {"temperature": temperature, "maxOutputTokens": 8192}
+    if not use_search and (require_json or "JSON" in system_prompt):
         gen_config["responseMimeType"] = "application/json"
 
     for model in models:
@@ -55,13 +55,16 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False):
             payload["tools"] = [{"google_search": {}}]
 
         try:
-            r = requests.post(url, json=payload, timeout=55)
+            r = requests.post(url, json=payload, timeout=60)
             if r.status_code == 200:
                 data = r.json()
                 cand = data.get("candidates", [{}])[0]
                 parts = cand.get("content", {}).get("parts", [])
                 text = "\n".join(p.get("text", "") for p in parts if "text" in p).strip()
                 if text:
+                    if require_json and not extract_json(text):
+                        log_trace("Gemini-Try", model, "⚠️ Bad JSON", "Trying next")
+                        continue
                     sources = []
                     grounding = cand.get("groundingMetadata", {})
                     for chunk in grounding.get("groundingChunks", []):
@@ -92,7 +95,7 @@ def gemini_live_search(query, current_ist):
     log_trace("Live-Google-Search", "Gemini", "❌ FAIL", "Fallback to RSS/Web")
     return ""
 
-def call_openai_compat(url, api_key, model, system_prompt, user_prompt, temperature=0.5):
+def call_openai_compat(url, api_key, model, system_prompt, user_prompt, temperature=0.5, json_mode=False):
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
@@ -102,9 +105,12 @@ def call_openai_compat(url, api_key, model, system_prompt, user_prompt, temperat
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt}
         ],
-        "temperature": temperature
+        "temperature": temperature,
+        "max_tokens": 4096
     }
-    r = requests.post(f"{url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=55)
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+    r = requests.post(f"{url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=70)
     if r.status_code == 200:
         content = r.json()["choices"][0]["message"]["content"]
         if content and content.strip():
@@ -127,7 +133,7 @@ def call_cohere(system_prompt, user_prompt, temperature=0.4):
             ],
             "temperature": temperature
         },
-        timeout=55
+        timeout=60
     )
     if r.status_code == 200:
         return r.json()["message"]["content"][0]["text"].strip()
@@ -143,37 +149,42 @@ def call_cloudflare(system_prompt, user_prompt):
         url,
         headers={"Authorization": f"Bearer {token}"},
         json={"messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]},
-        timeout=55
+        timeout=60
     )
     if r.status_code == 200:
         return r.json()["result"]["response"].strip()
     raise Exception(f"HTTP {r.status_code}")
 
-def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.5):
+def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.5, require_json=False, min_html_len=0):
     for item in chain:
         name = item["name"]
         try:
             if name == "gemini":
-                out, prov = call_gemini(system_prompt, user_prompt, temperature=temperature)
-                if out:
-                    log_trace(step_name, prov, "✅ OK")
-                    return out, prov
+                out, prov = call_gemini(system_prompt, user_prompt, temperature=temperature, require_json=require_json)
+                if not out:
+                    continue
             elif name == "cohere":
                 out = call_cohere(system_prompt, user_prompt, temperature=temperature)
-                log_trace(step_name, "Cohere/Command-A", "✅ OK")
-                return out, "Cohere/Command-A"
+                prov = "Cohere/Command-A"
             elif name == "cloudflare":
                 out = call_cloudflare(system_prompt, user_prompt)
-                log_trace(step_name, "Cloudflare/Llama-3.3", "✅ OK")
-                return out, "Cloudflare/Llama-3.3"
+                prov = "Cloudflare/Llama-3.3"
             else:
                 key = None if item.get("keyless") else os.getenv(item.get("key_env", ""))
                 if not item.get("keyless") and not key:
                     continue
-                out = call_openai_compat(item["url"], key, item["model"], system_prompt, user_prompt, temperature)
+                use_json_mode = require_json and item.get("json_mode", False)
+                out = call_openai_compat(item["url"], key, item["model"], system_prompt, user_prompt, temperature, json_mode=use_json_mode)
                 prov = f"{name}/{item['model']}"
-                log_trace(step_name, prov, "✅ OK")
-                return out, prov
+
+            if require_json:
+                parsed = extract_json(out)
+                if not parsed or (min_html_len > 0 and len(parsed.get("html_content", "")) < min_html_len):
+                    log_trace(step_name, prov, "⚠️ Bad/Short JSON", "Trying next")
+                    continue
+
+            log_trace(step_name, prov, "✅ OK")
+            return out, prov
         except Exception as e:
             log_trace(step_name, f"{name}/{item.get('model', '')}", "❌ FAIL", str(e)[:40])
     return None, "All Failed"
@@ -218,4 +229,4 @@ def vision_check(image_url, title, caption=""):
     except Exception as e:
         log_trace("Vision", "Gemini-Vision", "❌ ERR", str(e)[:40])
     return True, "Vision skipped", "", ""
-        
+            
