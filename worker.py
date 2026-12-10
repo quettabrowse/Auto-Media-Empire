@@ -16,12 +16,14 @@ from media_engine import (
 HISTORY_FILE = "posted_history.json"
 SENSITIVE_WORDS = []
 
-WRITER_CHAIN = WRITER_CHAIN = [
+# শক্তিশালী ব্যাকআপ রাইটার লিস্ট (Cohere বাদ, বড় লেখা ও JSON Mode সহ)
+WRITER_CHAIN = [
     {"name": "gemini"},
-    {"name": "cohere"},
-    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "meta/llama-3.3-70b-instruct", "json_mode": True},
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "llama-3.3-70b-versatile", "json_mode": True},
+    {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "Meta-Llama-3.3-70B-Instruct", "json_mode": True},
+    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-large-latest", "json_mode": True},
     {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
-    {"name": "kilo", "url": "https://ai-gateway.kilo.ai/api/v1", "model": "kilo-auto/free", "keyless": True},
     {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"}
 ]
 
@@ -35,15 +37,13 @@ FACT_CHECK_CHAIN = [
 SOLVER_JUDGE_CHAIN = [
     {"name": "gemini"},
     {"name": "cohere"},
-    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
-    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"}
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "llama-3.3-70b-versatile"}
 ]
 
 BENGALI_CHECK_CHAIN = [
     {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
     {"name": "cohere"},
-    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "google/gemma-4-26b-a4b-it:free"},
-    {"name": "ovhcloud", "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "model": "Qwen3.6-27B", "keyless": True}
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "google/gemma-4-26b-a4b-it:free"}
 ]
 
 def get_india_datetime():
@@ -51,31 +51,37 @@ def get_india_datetime():
     return datetime.now(ist).strftime("%d %B %Y, %I:%M %p IST")
 
 def build_writer_sys(current_ist):
-    return f"""তুমি কলকাতার একজন জনপ্রিয়, বন্ধুভাবাপন্ন ও অভিজ্ঞ টেকনোলজি, AI ও বিজ্ঞান সাংবাদিক।
+    return f"""তুমি একজন অভিজ্ঞ ও দায়িত্বশীল বাংলা টেকনোলজি, AI ও বিজ্ঞান সাংবাদিক।
 বর্তমান তারিখ ও সময় (ভারতীয় সময়): {current_ist}
 
-তোমার লেখার স্টাইল ও কড়া নিয়ম:
-১. বর্তমান তারিখ মেনে চলা: আজ {current_ist}। কখনোই ২০২৪ বা পুরোনো কোনো সালের ঘটনাকে "সম্প্রতি" বা "নতুন" বলে লিখবে না!
-২. ভদ্র, স্মার্ট ও কৌতূহল জাগানো শিরোনাম (Title): কাউকে অপমান না করে ভদ্র, বুদ্ধিদীপ্ত ও চমক জাগানো বাংলা শিরোনাম দাও। সম্পাদক নির্দিষ্ট শিরোনাম দিলে সেটাই ব্যবহার করো।
-৩. কোনো "খবরের সারসংক্ষেপ" বা "এক নজরে" বক্স দেবে না! সরাসরি ২-৩ লাইনের দারুণ, সহজ ও রোমাঞ্চকর শুরু দিয়ে লেখা শুরু করো।
-৪. ১০০% মানুষের মতো স্বাভাবিক ও কথ্য বাংলা (Humanistic Tone):
-   - প্রতিটি বাক্য যেন ছোট, সহজ ও ঝরঝরে হয়। অযথা লম্বা যৌগিক বাক্য বা ভারী কাব্যিক শব্দ ("তীব্র উল্লম্ফনের উল্টো পিঠে", "বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে") একদম বাদ দাও।
-   - গুরুত্বপূর্ণ ইংরেজি নাম ও ব্র্যাকেট (Brackets) নিয়ম: ফ্রি, পেইড, অ্যাপ, ফোন, টাকা-র মতো অতি সাধারণ শব্দের পাশে অযথা ব্র্যাকেট দেবে না। তবে গুরুত্বপূর্ণ ইংরেজি নাম, কোম্পানি/প্রজেক্ট বা টেকনোলজি শব্দের ক্ষেত্রে অবশ্যই 'বাংলা (English)' ফরম্যাট রাখবে (যেমন: ওপেনএআই (OpenAI), কোয়ান্টাম কম্পিউটিং (Quantum Computing)) এবং কঠিন টেকনিক্যাল শব্দ এলে পাঠককে সহজে বোঝাতে ব্র্যাকেটে তার সহজ বাংলা অর্থও দেবে।
-   - শেষের প্রশ্ন বক্সটার ঠিক আগে ১-২ লাইন স্বাভাবিক মানুষের মতো নিজস্ব পর্যবেক্ষণ বা মতামত যোগ করো যাতে লেখাটা জ্যান্ত লাগে।
-৫. লেখার দৈর্ঘ্য ও প্যারাগ্রাফ:
-   - আর্টিকেলটি কমপক্ষে ৬০০ থেকে ৮০০ শব্দ বা তার বেশি হবে।
-   - প্যারাগ্রাফগুলো স্বাভাবিক রাখো, তবে কোনো প্যারাগ্রাফ ৪-৫ লাইনের বেশি লম্বা হলে সেটি ভেঙে নতুন <p> ট্যাগে লেখো।
-৬. পরিমিত ও সুন্দর HTML ডিজাইন:
-   - ২-৪টি পরিষ্কার সাব-হেডিং: <h2 style="font-family: Arial, sans-serif; color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:5px; margin-top:24px; font-size:21px;">...</h2>
-   - গুরুত্বপূর্ণ কোনো উক্তি: <blockquote style="font-family: Arial, sans-serif; border-left:4px solid #0f4c81; padding:10px 15px; background:#f8fafc; color:#1e293b; margin:18px 0; font-style:italic;">...</blockquote>
-   - আর্টিকেলের একদম শেষে পরিচ্ছন্ন প্রশ্ন বক্স:
-     <div style="font-family: Arial, sans-serif; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:22px; color:#1e293b;"><strong>আপনার কী মনে হয়?</strong> এখানে তোমার আকর্ষণীয় প্রশ্নটি লেখো এবং কমেন্টে মতামত জানাতে বলো।</div>
+তোমার লেখার কড়া নিয়ম:
+১. বর্তমান তারিখ ও নির্ভুলতা: আজ {current_ist}। কখনোই পুরোনো সালের ঘটনাকে "নতুন" বলবে না এবং কাল্পনিক কোনো শহরের নাম বানাবে না।
+২. শিরোনাম ও নিরপেক্ষ ভাষা:
+   - শিরোনাম হবে স্পষ্ট, আকর্ষণীয় ও তথ্যনির্ভর—কখনোই শিরোনামে খবরের আসল অর্থ উল্টে দেবে না বা ক্লিকবেট (Clickbait) করবে না।
+   - শিরোনামে যে কোম্পানি বা ব্যক্তির নাম থাকবে, লেখার ভেতরেও তাদের নিয়ে বিস্তারিত তথ্য থাকতে হবে।
+   - ব্যক্তিগত জীবন, মামলা, দুর্ঘটনা বা সংবেদনশীল খবরে কোনো নাটকীয় বা রোমাঞ্চকর ভাষা ব্যবহার করবে না—একদম নিরপেক্ষ ও ভদ্র সাংবাদিকসুলভ ভাষায় লিখবে।
+৩. শুরু ও প্যারাগ্রাফ: কোনো "খবরের সারসংক্ষেপ" বা "এক নজরে" বক্স দেবে না। সরাসরি ২-৩ লাইনের সহজ ও পরিষ্কার সূচনা দিয়ে লেখা শুরু করো। কোনো প্যারাগ্রাফ ৪-৫ লাইনের বেশি লম্বা হবে না।
+৪. অতি সহজ বাংলা ও ১০০% নির্ভুল বানান:
+   - একদম সহজ, প্রতিদিনের কথ্য ও সাবলীল বাংলা শব্দ ব্যবহার করো—যাতে ক্লাস ৮-এর ছাত্র থেকে বড়রা সবাই এক নিঃশ্বাসে বুঝতে পারে। কোনো কঠিন, ভারী বা অচেনা শব্দ একদম লিখবে না।
+   - বাংলা বানান ও যুক্তাক্ষর ১০০% নির্ভুল হতে হবে (কোনো অদ্ভুত বা ভাঙা বানান চলবে না)।
+   - রোবোটিক শব্দ ("বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে") একদম বাদ দাও।
+   - গুরুত্বপূর্ণ ইংরেজি নাম বা টেকনোলজি শব্দের ক্ষেত্রে 'বাংলা (English)' ফরম্যাট রাখবে এবং কঠিন টেকনিক্যাল শব্দ এলে ব্র্যাকেটে তার সহজ বাংলা অর্থ দেবে। সাধারণ শব্দে (ফ্রি, অ্যাপ, ফোন) ব্র্যাকেট দেবে না।
+   - লেখকের স্বাভাবিক পর্যবেক্ষণ একদম শেষে হঠাৎ না বসিয়ে লেখার মাঝেই স্বাভাবিকভাবে মিশিয়ে দাও।
+৫. লেখার দৈর্ঘ্য ও ভিজ্যুয়াল বক্স:
+   - আর্টিকেলটি অবশ্যই ৬৫০ থেকে ৮৫০ শব্দ বা তার বেশি হবে।
+   - খবরে কোনো পরিসংখ্যান, তুলনা বা মূল পয়েন্ট থাকলে লেখার মাঝখানে সুন্দর একটি HTML ফ্যাক্ট-বক্স যোগ করো:
+     <div style='background:#f0f7ff; border-left:4px solid #0f4c81; padding:14px 16px; border-radius:6px; margin:20px 0;'>...</div>
+৬. HTML ডিজাইন (গুরুত্বপূর্ণ: HTML-এর ভেতরে সবসময় সিঙ্গেল কোটেশন ' ব্যবহার করবে, কখনোই ডবল কোটেশন " নয়!):
+   - ২-৪টি সাব-হেডিং: <h2 style='color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:5px; margin-top:24px; font-size:21px;'>...</h2>
+   - গুরুত্বপূর্ণ উক্তি: <blockquote style='border-left:4px solid #0f4c81; padding:10px 15px; background:#f8fafc; color:#1e293b; margin:18px 0; font-style:italic;'>...</blockquote>
+   - একদম শেষে প্রশ্ন বক্স:
+     <div style='background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:22px; color:#1e293b;'><strong>আপনার কী মনে হয়?</strong> এখানে সহজ একটি প্রশ্ন লেখো এবং কমেন্টে মতামত জানাতে বলো।</div>
    - কখনোই <h1> ট্যাগ বা আর্টিকেলের ভেতরে ইমোজি দেবে না।
-৭. অবশ্যই নিচের হুবহু JSON ফরম্যাটে উত্তর দাও:
+৭. অবশ্যই নিচের হুবহু বৈধ JSON ফরম্যাটে উত্তর দাও:
 {{
-  "title": "ভদ্র, স্মার্ট ও কৌতূহল জাগানো খাঁটি বাংলা শিরোনাম",
-  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (কোনো সারসংক্ষেপ বক্স ছাড়া, এবং একদম শেষে ওই পরিচ্ছন্ন প্রশ্ন বক্সসহ)",
-  "fb_caption": "ফেসবুকের জন্য ৩-৪ লাইনের কৌতূহল জাগানো বাংলা ক্যাপশন (১-২টি ইমোজি দিতে পারো)",
+  "title": "স্পষ্ট, নির্ভুল ও আকর্ষণীয় খাঁটি বাংলা শিরোনাম",
+  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (সব HTML অ্যাট্রিবিউটে সিঙ্গেল কোটেশন ' ব্যবহার করে)",
+  "fb_caption": "ফেসবুকের জন্য ৩-৪ লাইনের সহজ ও নির্ভুল বাংলা ক্যাপশন (১-২টি ইমোজি এবং শেষে ৩-৫টি কাজের হ্যাশট্যাগ যেমন #TechNewsBangla #AINews #ScienceBangla #TheDailyInsight)",
   "image_keyword": "2 to 3 specific English words for photo search",
   "ai_image_prompt": "Detailed realistic tech/scene photo description in English without any text or nameplates",
   "tags": ["Tag1", "Tag2", "Tag3"]
@@ -94,6 +100,21 @@ def load_history():
 def save_history(history):
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(history[-250:], f, indent=2, ensure_ascii=False)
+
+def build_related_posts_html(history):
+    items = [h for h in reversed(history) if h.get("blog_url") and h.get("bn_title")][:2]
+    if not items:
+        return ""
+    lis = "".join(
+        f'<li style="margin-bottom:6px;"><a href="{h["blog_url"]}" style="color:#0f4c81; text-decoration:none; font-weight:600;">{h["bn_title"]}</a></li>'
+        for h in items
+    )
+    return (
+        f'<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:20px;">'
+        f'<strong style="color:#0f4c81; font-size:15px;">আরও পড়ুন:</strong>'
+        f'<ul style="margin:8px 0 0 18px; padding:0;">{lis}</ul>'
+        f'</div>\n'
+    )
 
 def publish_to_blogger(title, html_content, tags, is_draft=False):
     token_res = requests.post("https://oauth2.googleapis.com/token", data={
@@ -169,9 +190,12 @@ def run_checkers(source_facts, article, current_ist):
     fact_raw, _ = run_chain("Fact-Checker", FACT_CHECK_CHAIN, fact_sys, f"Source Facts:\n{source_facts[:8000]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:8000]}", temperature=0.1)
     fact_json = extract_json(fact_raw) or {"status": "PASS", "reason": "OK"}
 
-    bn_sys = """তুমি একজন কঠোর বাঙালি চিফ এডিটর। বাংলা শিরোনাম ও লেখাটি যাচাই করো (সহজ কথ্য বাংলা, ছোট বাক্য, নির্ভুল তথ্য)।
+        bn_sys = """তুমি একজন কঠোর বাঙালি চিফ এডিটর। বাংলা শিরোনাম ও লেখাটি যাচাই করো:
+১. কোনো বাংলা বানান ভুল, ভাঙা শব্দ বা জটিল/অচেনা বাংলা শব্দ আছে কি না।
+২. শিরোনামের অর্থ খবরের মূল তথ্যের সাথে পুরোপুরি মিলছে কি না।
+৩. ভাষা সহজ, স্বাভাবিক ও নিরপেক্ষ কি না।
 অবশ্যই নিচের JSON-এ উত্তর দাও:
-{"status": "PASS" বা "FAIL", "reason": "যদি FAIL হয় তবে বাংলায় নির্দিষ্ট কারণ লেখো"}"""
+{"status": "PASS" বা "FAIL", "reason": "যদি FAIL হয় তবে বাংলায় নির্দিষ্ট বানান ভুল বা সমস্যার কারণ লেখো"}"""
     bn_raw, _ = run_chain("Bengali+Title-Checker", BENGALI_CHECK_CHAIN, bn_sys, f"শিরোনাম: {article['title']}\n\nলেখা:\n{article['html_content'][:12000]}", temperature=0.1)
     bn_json = extract_json(bn_raw) or {"status": "PASS", "reason": "OK"}
 
@@ -271,10 +295,10 @@ def main():
     if custom_instructions:
         editor_notes += f"\nসম্পাদকের বিশেষ নির্দেশনা: {custom_instructions}"
 
-    writer_raw, writer_prov = run_chain("Writer-Draft1", WRITER_CHAIN, writer_sys, f"Verified Facts:\n{source_facts}\n{editor_notes}", temperature=0.75)
+    writer_raw, writer_prov = run_chain("Writer-Draft1", WRITER_CHAIN, writer_sys, f"Verified Facts:\n{source_facts}\n{editor_notes}", temperature=0.75, require_json=True, min_html_len=1200)
     article = extract_json(writer_raw)
     if not article or "title" not in article or "html_content" not in article:
-        send_telegram(f"❌ <b>Writer Failed!</b>\nJSON পাওয়া যায়নি।\n\n<pre>{get_trace_summary()}</pre>")
+        send_telegram(f"❌ <b>Writer Failed!</b>\nবৈধ JSON পাওয়া যায়নি।\n\n<pre>{get_trace_summary()}</pre>")
         return
 
     fact_issues, style_issues = run_checkers(source_facts, article, current_ist)
@@ -291,7 +315,7 @@ def main():
             f"মূল তথ্য:\n{source_facts[:4000]}\n{editor_notes}\n\n"
             "ভুলগুলো ঠিক করে আরও সহজ, মানুষের মতো স্বাভাবিক ও বিস্তারিত করে একই JSON ফরম্যাটে আবার দাও।"
         )
-        fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, writer_sys, rewrite_prompt, temperature=0.65)
+        fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, writer_sys, rewrite_prompt, temperature=0.65, require_json=True, min_html_len=1200)
         fixed_article = extract_json(fixed_raw)
         if fixed_article and "title" in fixed_article and "html_content" in fixed_article:
             article = fixed_article
@@ -300,11 +324,11 @@ def main():
                 fact_issues = []
 
     draft_reasons = list(fact_issues)
-    if any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
+    if SENSITIVE_WORDS and any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
         draft_reasons.append("সংবেদনশীল/স্বাস্থ্য বিষয়ক খবর")
 
     permanent_img_url, chosen_credit = find_best_image(article, news["title"])
-    credit_html = f'<p style="font-family: Arial, sans-serif; font-size:11px; color:#888888; margin-top:4px; text-align:right;">{chosen_credit}</p>' if chosen_credit else ""
+    credit_html = f'<p style="font-size:11px; color:#888888; margin-top:4px; text-align:right;">{chosen_credit}</p>' if chosen_credit else ""
 
     source_name = news.get("source_name", "আন্তর্জাতিক সংবাদমাধ্যম")
     source_link = news.get("link", "")
@@ -313,15 +337,26 @@ def main():
     else:
         source_html = source_name
 
+    related_html = build_related_posts_html(history)
+
+    # পাকা Arial ফন্ট CSS
+    arial_css = (
+        '<style>'
+        '.tdi-post, .tdi-post * { font-family: Arial, Helvetica, sans-serif !important; }'
+        '</style>\n'
+    )
+
     final_html = (
-        f'<div style="font-family: Arial, sans-serif;">\n'
+        f'{arial_css}'
+        f'<div class="tdi-post" style="font-family: Arial, Helvetica, sans-serif !important;">\n'
         f'<div style="text-align:center; margin-bottom:22px;">'
         f'<img src="{permanent_img_url}" alt="{article["title"]}" style="max-width:100%; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);" />'
         f'{credit_html}'
         f'</div>\n'
-        f'<div style="font-family: Arial, sans-serif; font-size:16px; line-height:1.75; color:#1f2937;">\n'
+        f'<div style="font-size:16px; line-height:1.75; color:#1f2937;">\n'
         f'{article["html_content"]}\n'
-        f'<p style="font-family: Arial, sans-serif; margin-top:24px; padding-top:12px; border-top:1px solid #e5e7eb; font-size:14px; color:#4b5563;"><strong>তথ্যসূত্র:</strong> {source_html}</p>\n'
+        f'{related_html}'
+        f'<p style="margin-top:24px; padding-top:12px; border-top:1px solid #e5e7eb; font-size:14px; color:#4b5563;"><strong>তথ্যসূত্র:</strong> {source_html}</p>\n'
         f'</div>\n'
         f'</div>'
     )
@@ -331,7 +366,13 @@ def main():
         blog_url = publish_to_blogger(article["title"], final_html, article.get("tags", ["Tech"]), is_draft=is_draft)
         log_trace("Blogger", "Publish", "📝 DRAFT" if is_draft else "✅ LIVE")
         if news.get("link"):
-            history.append({"url": news["link"], "title": news["title"], "source": source_name})
+            history.append({
+                "url": news["link"],
+                "title": news["title"],
+                "bn_title": article["title"],
+                "blog_url": blog_url if not is_draft else "",
+                "source": source_name
+            })
             save_history(history)
     except Exception as e:
         log_trace("Blogger", "Publish", "❌ FAIL", str(e)[:40])
@@ -339,9 +380,11 @@ def main():
         return
 
     fb_status = "Skipped (Post is Draft)"
+    caption = article.get("fb_caption", article["title"])
+
     if not is_draft:
         try:
-            fb_status = publish_to_facebook(permanent_img_url, article.get("fb_caption", article["title"]), blog_url)
+            fb_status = publish_to_facebook(permanent_img_url, caption, blog_url)
             log_trace("Facebook", "Post+Comment", "✅ OK")
         except Exception as e:
             fb_status = f"Failed ({e})"
@@ -368,4 +411,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
