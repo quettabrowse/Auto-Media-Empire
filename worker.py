@@ -190,7 +190,7 @@ def run_checkers(source_facts, article, current_ist):
     fact_raw, _ = run_chain("Fact-Checker", FACT_CHECK_CHAIN, fact_sys, f"Source Facts:\n{source_facts[:8000]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:8000]}", temperature=0.1)
     fact_json = extract_json(fact_raw) or {"status": "PASS", "reason": "OK"}
 
-        bn_sys = """তুমি একজন কঠোর বাঙালি চিফ এডিটর। বাংলা শিরোনাম ও লেখাটি যাচাই করো:
+    bn_sys = """তুমি একজন কঠোর বাঙালি চিফ এডিটর। বাংলা শিরোনাম ও লেখাটি যাচাই করো:
 ১. কোনো বাংলা বানান ভুল, ভাঙা শব্দ বা জটিল/অচেনা বাংলা শব্দ আছে কি না।
 ২. শিরোনামের অর্থ খবরের মূল তথ্যের সাথে পুরোপুরি মিলছে কি না।
 ৩. ভাষা সহজ, স্বাভাবিক ও নিরপেক্ষ কি না।
@@ -313,7 +313,7 @@ def main():
             f"আগের লেখা:\n{json.dumps(article, ensure_ascii=False)}\n\n"
             f"ভুলগুলো:\n- " + "\n- ".join(all_issues) + "\n\n"
             f"মূল তথ্য:\n{source_facts[:4000]}\n{editor_notes}\n\n"
-            "ভুলগুলো ঠিক করে আরও সহজ, মানুষের মতো স্বাভাবিক ও বিস্তারিত করে একই JSON ফরম্যাটে আবার দাও।"
+            "ভুলগুলো ঠিক করে আরও সহজ, নির্ভুল বানান, মানুষের মতো স্বাভাবিক ও বিস্তারিত করে একই JSON ফরম্যাটে আবার দাও।"
         )
         fixed_raw, writer_prov = run_chain("Writer-Rewrite", WRITER_CHAIN, writer_sys, rewrite_prompt, temperature=0.65, require_json=True, min_html_len=1200)
         fixed_article = extract_json(fixed_raw)
