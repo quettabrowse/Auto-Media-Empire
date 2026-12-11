@@ -3,6 +3,8 @@ import io
 import re
 import time
 import random
+import base64
+import subprocess
 import urllib.parse
 import feedparser
 import requests
@@ -10,7 +12,7 @@ from bs4 import BeautifulSoup
 from PIL import Image, ImageDraw, ImageFont
 from ai_engine import log_trace
 
-# রিপোজিটরিতে সর্বোচ্চ কতগুলো ছবি সেভ থাকবে (0 দিলে কোনো ছবি ডিলিট হবে না)
+# 0 দেওয়া আছে যাতে পুরোনো কোনো ছবি ডিলিট না হয়
 MAX_SAVED_IMAGES = 0
 IMAGE_DIR = "images"
 
@@ -179,10 +181,21 @@ def save_image_bytes_to_repo(img_bytes, prefix="img"):
         f.write(styled_bytes)
     cleanup_old_images()
 
+    # ছবিটি সাথে সাথে GitHub-এ Push করা যাতে Blogger ও Facebook সাথে সাথেই পায়
+    try:
+        subprocess.run(["git", "config", "user.name", "Auto-Media-Bot"], check=False)
+        subprocess.run(["git", "config", "user.email", "bot@users.noreply.github.com"], check=False)
+        subprocess.run(["git", "add", IMAGE_DIR], check=True)
+        subprocess.run(["git", "commit", "-m", f"Add image {filename}"], check=False)
+        subprocess.run(["git", "push"], check=True)
+        time.sleep(4)
+    except Exception as e:
+        log_trace("GitHub-Push", "Image", "❌ FAIL", str(e)[:40])
+
     repo = os.getenv("GITHUB_REPOSITORY", "")
     branch = os.getenv("GITHUB_REF_NAME", "main")
     raw_url = f"https://raw.githubusercontent.com/{repo}/{branch}/{IMAGE_DIR}/{filename}"
-    log_trace("GitHub-Img", "Saved", "✅ OK", filename)
+    log_trace("GitHub-Img", "Pushed", "✅ OK", filename)
     return raw_url
 
 def save_and_push_image_to_github(image_url):
@@ -206,7 +219,6 @@ def generate_cloudflare_image(prompt):
         )
         if r.status_code == 200:
             data = r.json()
-            import base64
             img_b64 = data.get("result", {}).get("image")
             if img_b64:
                 log_trace("AI-Image", "Cloudflare/flux-1-schnell", "✅ OK")
