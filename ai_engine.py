@@ -3,6 +3,7 @@ import re
 import json
 import base64
 import requests
+from bs4 import BeautifulSoup
 
 TRACE_LOG = []
 
@@ -80,6 +81,31 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
             log_trace("Gemini-Try", model, "❌ ERR", str(e)[:45])
     return None, "Gemini Failed"
 
+def duckduckgo_search(query, max_results=5):
+    try:
+        r = requests.post(
+            "https://html.duckduckgo.com/html/",
+            data={"q": query},
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+            timeout=15
+        )
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            results = []
+            for res in soup.select(".result")[:max_results]:
+                title_el = res.select_one(".result__a")
+                snip_el = res.select_one(".result__snippet")
+                if title_el:
+                    t = title_el.get_text(" ", strip=True)
+                    s = snip_el.get_text(" ", strip=True) if snip_el else ""
+                    results.append(f"- {t}: {s}")
+            if results:
+                log_trace("DuckDuckGo-Search", "Free-Web", "✅ OK", f"{len(results)} hits")
+                return "\n".join(results)
+    except Exception as e:
+        log_trace("DuckDuckGo-Search", "Free-Web", "❌ FAIL", str(e)[:35])
+    return ""
+
 def gemini_live_search(query, current_ist):
     sys_p = (
         f"Today's exact date in India is {current_ist}. "
@@ -92,8 +118,8 @@ def gemini_live_search(query, current_ist):
     if text:
         log_trace("Live-Google-Search", prov, "✅ OK", f"{len(text)} chars")
         return text
-    log_trace("Live-Google-Search", "Gemini", "❌ FAIL", "Fallback to RSS/Web")
-    return ""
+    log_trace("Live-Google-Search", "Gemini", "⚠️ Fallback", "Trying DuckDuckGo")
+    return duckduckgo_search(query)
 
 def call_openai_compat(url, api_key, model, system_prompt, user_prompt, temperature=0.5, json_mode=False):
     headers = {"Content-Type": "application/json"}
