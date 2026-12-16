@@ -7,6 +7,14 @@ from bs4 import BeautifulSoup
 
 TRACE_LOG = []
 
+GEMINI_MODELS = [
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash-preview",
+    "gemini-3.5-flash-lite",
+]
+
 def log_trace(step, provider, status, detail=""):
     msg = f"[{step}] {provider}: {status}" + (f" ({detail})" if detail else "")
     print(msg)
@@ -30,7 +38,7 @@ def extract_json(text):
         return json.loads(text, strict=False)
     except Exception:
         try:
-            cleaned = re.sub(r'[\x00-\x1f]+', ' ', text)
+            cleaned = re.sub(r"[\x00-\x1f]+", " ", text)
             return json.loads(cleaned, strict=False)
         except Exception:
             return None
@@ -40,17 +48,16 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
     if not api_key:
         return None, "No GEMINI_API_KEY"
 
-    models = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-2.5-flash"]
     gen_config = {"temperature": temperature, "maxOutputTokens": 8192}
     if not use_search and (require_json or "JSON" in system_prompt):
         gen_config["responseMimeType"] = "application/json"
 
-    for model in models:
+    for model in GEMINI_MODELS:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
         payload = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": gen_config
+            "generationConfig": gen_config,
         }
         if use_search:
             payload["tools"] = [{"google_search": {}}]
@@ -73,38 +80,31 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
                         if web.get("uri") and web.get("title"):
                             sources.append(f"- {web['title']}: {web['uri']}")
                     if use_search and sources:
-                        text += "\n\nVerified Live Google Sources:\n" + "\n".join(sources[:5])
+                        text += "\n\nVerified Sources:\n" + "\n".join(sources[:5])
                     return text, f"Gemini/{model}"
             else:
                 log_trace("Gemini-Try", model, "❌ FAIL", f"HTTP {r.status_code}")
         except Exception as e:
-            log_trace("Gemini-Try", model, "❌ ERR", str(e)[:45])
-    return None, "Gemini Failed"
+            log_trace("Gemini-Try", model, "❌ ERR", str(e)[:40])
+
+    return None, "All Gemini Failed"
 
 def duckduckgo_search(query, max_results=5):
     try:
         r = requests.post(
             "https://html.duckduckgo.com/html/",
             data={"q": query},
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
-            timeout=15
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=15,
         )
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            results = []
-            for res in soup.select(".result")[:max_results]:
-                title_el = res.select_one(".result__a")
-                snip_el = res.select_one(".result__snippet")
-                if title_el:
-                    t = title_el.get_text(" ", strip=True)
-                    s = snip_el.get_text(" ", strip=True) if snip_el else ""
-                    results.append(f"- {t}: {s}")
-            if results:
-                log_trace("DuckDuckGo-Search", "Free-Web", "✅ OK", f"{len(results)} hits")
-                return "\n".join(results)
+        soup = BeautifulSoup(r.text, "html.parser")
+        results = []
+        for a in soup.select(".result__snippet")[:max_results]:
+            results.append(a.get_text(" ", strip=True))
+        return "\n".join(results)
     except Exception as e:
         log_trace("DuckDuckGo-Search", "Free-Web", "❌ FAIL", str(e)[:35])
-    return ""
+        return ""
 
 def gemini_live_search(query, current_ist):
     sys_p = (
@@ -129,10 +129,10 @@ def call_openai_compat(url, api_key, model, system_prompt, user_prompt, temperat
         "model": model,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
+            {"role": "user", "content": user_prompt},
         ],
         "temperature": temperature,
-        "max_tokens": 4096
+        "max_tokens": 4096,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
@@ -155,11 +155,11 @@ def call_cohere(system_prompt, user_prompt, temperature=0.4):
             "model": "command-a-03-2025",
             "messages": [
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
+                {"role": "user", "content": user_prompt},
             ],
-            "temperature": temperature
+            "temperature": temperature,
         },
-        timeout=60
+        timeout=60,
     )
     if r.status_code == 200:
         return r.json()["message"]["content"][0]["text"].strip()
@@ -175,7 +175,7 @@ def call_cloudflare(system_prompt, user_prompt):
         url,
         headers={"Authorization": f"Bearer {token}"},
         json={"messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]},
-        timeout=60
+        timeout=60,
     )
     if r.status_code == 200:
         return r.json()["result"]["response"].strip()
@@ -200,7 +200,7 @@ def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.5, req
                 if not item.get("keyless") and not key:
                     continue
                 use_json_mode = require_json and item.get("json_mode", False)
-                out = call_openai_compat(item["url"], key, item["model"], system_prompt, user_prompt, temperature, json_mode=use_json_mode)
+                out = call_openai_compat(item["url"], key, item["model"], system_prompt, user_prompt, temperature, use_json_mode)
                 prov = f"{name}/{item['model']}"
 
             if require_json:
@@ -215,44 +215,67 @@ def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.5, req
             log_trace(step_name, f"{name}/{item.get('model', '')}", "❌ FAIL", str(e)[:40])
     return None, "All Failed"
 
-def vision_check(image_url, title, caption=""):
+def vision_pick_from_grid(grid_bytes, title, num_images):
     api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        return True, "No Vision Key", "", ""
-    try:
-        img_r = requests.get(image_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
-        if img_r.status_code != 200 or len(img_r.content) < 5000:
-            return False, "Image download failed", "", ""
-        b64 = base64.b64encode(img_r.content).decode("utf-8")
-        mime = img_r.headers.get("Content-Type", "image/jpeg").split(";")[0]
+    if not api_key or not grid_bytes:
+        return 1, "No Vision Key", ""
+    b64 = base64.b64encode(grid_bytes).decode("utf-8")
+    prompt = (
+        f"News Headline: {title}\n"
+        f"This grid shows {num_images} numbered stock photos (1 to {num_images}).\n"
+        "Pick the SINGLE best photo that is clear, watermark-free, has no weird text, and visually matches the news topic.\n"
+        "If NONE of the photos match the topic well, return best_index: 0.\n"
+        'Reply ONLY in JSON: {"best_index": 0, "reason": "short reason", "ai_prompt": "detailed English editorial photo prompt if none match"}'
+    )
+    for v_model in GEMINI_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
+        payload = {
+            "contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]}],
+            "generationConfig": {"responseMimeType": "application/json"},
+        }
+        try:
+            r = requests.post(url, json=payload, timeout=35)
+            if r.status_code == 200:
+                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                res = extract_json(txt)
+                if res:
+                    idx = int(res.get("best_index", 0))
+                    reason = res.get("reason", "")
+                    ai_p = res.get("ai_prompt", "")
+                    log_trace("Vision-Grid", v_model, "✅ Picked" if idx > 0 else "⚠️ Rejected All", f"#{idx} {reason[:35]}")
+                    return idx, reason, ai_p
+        except Exception as e:
+            log_trace("Vision-Grid", v_model, "❌ ERR", str(e)[:35])
+    return 1, "Vision fallback", ""
 
-        prompt = (
-            f"News Title: {title}\nCaption: {caption}\n"
-            "Check if this image is clear, watermark-free, has no gibberish text, and visually matches the news topic. "
-            'Reply ONLY in JSON: {"pass": true/false, "reason": "short reason", "better_keyword": "2-3 English search words if false"}'
-        )
-        for v_model in ["gemini-4-hydrogen", "gemini-2.5-flash"]:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
-            payload = {
-                "contents": [{
-                    "parts": [
-                        {"text": prompt},
-                        {"inline_data": {"mime_type": mime, "data": b64}}
-                    ]
-                }],
-                "generationConfig": {"responseMimeType": "application/json"}
-            }
+def vision_check_bytes(img_bytes, title):
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key or not img_bytes:
+        return True, "No Vision Key", ""
+    b64 = base64.b64encode(img_bytes).decode("utf-8")
+    prompt = (
+        f"News Headline: {title}\n"
+        "Check if this AI-generated image looks realistic, clean, free of garbled text/watermarks, and visually matches the news topic.\n"
+        'Reply ONLY in JSON: {"pass": true/false, "reason": "short reason", "improved_prompt": "better detailed English photo prompt without any text if fail"}'
+    )
+    for v_model in GEMINI_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
+        payload = {
+            "contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]}],
+            "generationConfig": {"responseMimeType": "application/json"},
+        }
+        try:
             r = requests.post(url, json=payload, timeout=30)
             if r.status_code == 200:
                 txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
                 res = extract_json(txt)
                 if res:
-                    if res.get("pass"):
-                        log_trace("Vision", v_model, "✅ PASS", res.get("reason", "")[:50])
-                        return True, res.get("reason", ""), "", ""
-                    log_trace("Vision", v_model, "⚠️ REJECT", res.get("reason", "")[:50])
-                    return False, res.get("reason", ""), "", res.get("better_keyword", "")
-    except Exception as e:
-        log_trace("Vision", "Gemini-Vision", "❌ ERR", str(e)[:40])
-    return True, "Vision skipped", "", ""
-            
+                    passed = bool(res.get("pass", True))
+                    reason = res.get("reason", "")
+                    imp = res.get("improved_prompt", "")
+                    log_trace("Vision-AI-Img", v_model, "✅ PASS" if passed else "⚠️ REJECT", reason[:40])
+                    return passed, reason, imp
+        except Exception as e:
+            log_trace("Vision-AI-Img", v_model, "❌ ERR", str(e)[:35])
+    return True, "Vision skipped", ""
+        
