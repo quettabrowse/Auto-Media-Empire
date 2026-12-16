@@ -38,7 +38,7 @@ jobs:
       - name: Install Dependencies & Bengali Fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y fonts-noto-core fonts-lohit-beng
+          sudo apt-get install -y fonts-noto-core
           pip install -r requirements.txt
           playwright install chromium
 
