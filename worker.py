@@ -375,6 +375,27 @@ def build_json_ld_schema(title, img_url, current_ist):
 def publish_to_blogger(title, html_content, tags, is_draft=False):
     token_res = requests.post(
         "https://oauth2.googleapis.com/token",
+        data={
+            "client_id": os.getenv("BLOGGER_CLIENT_ID"),
+            "client_secret": os.getenv("BLOGGER_CLIENT_SECRET"),
+            "refresh_token": os.getenv("BLOGGER_REFRESH_TOKEN"),
+            "grant_type": "refresh_token",
+        },
+        timeout=20,
+    ).json()
+    access_token = token_res.get("access_token")
+    if not access_token:
+        raise Exception(f"Token Refresh Failed: {token_res}")
+
+    blog_id = os.getenv("BLOGGER_BLOG_ID")
+    url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/?isDraft={'true' if is_draft else 'false'}"
+    headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}
+    payload = {"kind": "blogger#post", "title": title, "content": html_content, "labels": tags[:4]}
+    r = requests.post(url, headers=headers, json=payload, timeout=30)
+    if r.status_code in (200, 201):
+        return r.json().get("url", "Draft Saved (Blogger Dashboard)")
+    raise Exception(f"Blogger HTTP {r.status_code}: {r.text[:120]}")
+    
  def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link):
     page_id = os.getenv("FB_PAGE_ID")
     token = os.getenv("FB_PAGE_ACCESS_TOKEN")
