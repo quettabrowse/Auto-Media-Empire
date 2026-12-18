@@ -396,7 +396,7 @@ def publish_to_blogger(title, html_content, tags, is_draft=False):
         return r.json().get("url", "Draft Saved (Blogger Dashboard)")
     raise Exception(f"Blogger HTTP {r.status_code}: {r.text[:120]}")
     
- def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link):
+def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link):
     page_id = os.getenv("FB_PAGE_ID")
     token = os.getenv("FB_PAGE_ACCESS_TOKEN")
     if not page_id or not token or not feed_img_url:
