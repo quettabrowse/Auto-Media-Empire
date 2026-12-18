@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import json
 import base64
 import requests
@@ -13,6 +14,18 @@ GEMINI_MODELS = [
     "gemini-3.6-flash",
     "gemini-3-flash-preview",
     "gemini-3.5-flash-lite",
+]
+
+# Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন (ডিসেম্বর ২০২৬ ভেরিফাইড ID)
+VISION_FALLBACK_CHAIN = [
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": True},
+    {"name": "fortytwo", "url": "https://api.fortytwo.network/v1", "key_env": "FORTYTWO_API_KEY", "model": "deepseek/deepseek-v4.1-flash-1017:free", "json_mode": True},
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "qwen/qwen3.8-27b", "json_mode": True},
+    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.6v-flash", "json_mode": False},
+    {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gemma-4-31B-it", "json_mode": False},
+    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest", "json_mode": True},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "nvidia/nemotron-3.5-super-vl:free", "json_mode": False},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free", "json_mode": False},
 ]
 
 
@@ -29,7 +42,10 @@ def get_full_trace():
 def strip_thinking(text):
     if not text:
         return ""
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    if "</think>" in cleaned.lower():
+        cleaned = re.split(r"</think>", cleaned, flags=re.IGNORECASE)[-1]
+    return cleaned.strip()
 
 
 def extract_json(text):
@@ -72,30 +88,40 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
         if use_search:
             payload["tools"] = [{"google_search": {}}]
 
-        try:
-            r = requests.post(url, json=payload, timeout=40)
-            if r.status_code == 200:
-                data = r.json()
-                cand = data.get("candidates", [{}])[0]
-                parts = cand.get("content", {}).get("parts", [])
-                text = "\n".join(p.get("text", "") for p in parts if "text" in p).strip()
-                if text:
-                    if require_json and not extract_json(text):
-                        log_trace("Gemini-Try", model, "⚠️ Bad JSON", "Trying next")
-                        continue
-                    sources = []
-                    grounding = cand.get("groundingMetadata", {})
-                    for chunk in grounding.get("groundingChunks", []):
-                        web = chunk.get("web", {})
-                        if web.get("uri") and web.get("title"):
-                            sources.append(f"- {web['title']}: {web['uri']}")
-                    if use_search and sources:
-                        text += "\n\nVerified Sources:\n" + "\n".join(sources[:5])
-                    return text, f"Gemini/{model}"
-            else:
-                log_trace("Gemini-Try", model, "❌ FAIL", f"HTTP {r.status_code}")
-        except Exception as e:
-            log_trace("Gemini-Try", model, "❌ ERR", str(e)[:40])
+        req_timeout = 75 if "hydrogen" in model else 55
+        for attempt in range(2):
+            try:
+                r = requests.post(url, json=payload, timeout=req_timeout)
+                if r.status_code == 200:
+                    data = r.json()
+                    cand = data.get("candidates", [{}])[0]
+                    parts = cand.get("content", {}).get("parts", [])
+                    text = "\n".join(p.get("text", "") for p in parts if "text" in p).strip()
+                    if text:
+                        if require_json and not extract_json(text):
+                            log_trace("Gemini-Try", model, "⚠️ Bad JSON", "Trying next")
+                            break
+                        sources = []
+                        grounding = cand.get("groundingMetadata", {})
+                        for chunk in grounding.get("groundingChunks", []):
+                            web = chunk.get("web", {})
+                            if web.get("uri") and web.get("title"):
+                                sources.append(f"- {web['title']}: {web['uri']}")
+                        if use_search and sources:
+                            text += "\n\nVerified Sources:\n" + "\n".join(sources[:5])
+                        return text, f"Gemini/{model}"
+                    break
+                elif r.status_code == 503 and attempt == 0:
+                    log_trace("Gemini-Try", model, "⏳ 503 Retry", "Waiting 3s")
+                    time.sleep(3)
+                    continue
+                else:
+                    log_trace("Gemini-Try", model, "❌ FAIL", f"HTTP {r.status_code}")
+                    break
+            except Exception as e:
+                err = "Timeout" if "timed out" in str(e).lower() else str(e)[:35]
+                log_trace("Gemini-Try", model, "❌ ERR", err)
+                break
 
     return None, "All Gemini Failed"
 
@@ -146,9 +172,7 @@ def duckduckgo_search(query, max_results=5):
             timeout=15,
         )
         soup = BeautifulSoup(r.text, "html.parser")
-        results = []
-        for a in soup.select(".result__snippet")[:max_results]:
-            results.append(a.get_text(" ", strip=True))
+        results = [a.get_text(" ", strip=True) for a in soup.select(".result__snippet")[:max_results]]
         return "\n".join(results)
     except Exception as e:
         log_trace("DuckDuckGo-Search", "Free-Web", "❌ FAIL", str(e)[:35])
@@ -179,23 +203,60 @@ def call_openai_compat(url, api_key, model, system_prompt, user_prompt, temperat
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
+    safe_temp = min(max(float(temperature), 0.0), 1.0)
     payload = {
         "model": model,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "temperature": temperature,
+        "temperature": safe_temp,
         "max_tokens": 4096,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
-    r = requests.post(f"{url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=45)
+
+    for attempt in range(2):
+        r = requests.post(f"{url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=65)
+        if r.status_code == 200:
+            content = r.json()["choices"][0]["message"].get("content")
+            if isinstance(content, str) and content.strip():
+                return strip_thinking(content)
+            raise Exception("Empty response")
+        elif r.status_code == 503 and attempt == 0:
+            time.sleep(3)
+            continue
+        raise Exception(f"HTTP {r.status_code}")
+
+
+def call_openai_vision(item, prompt, b64_jpeg):
+    key = os.getenv(item["key_env"], "")
+    if not key:
+        return None
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
+    payload = {
+        "model": item["model"],
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_jpeg}"}},
+                ],
+            }
+        ],
+        "temperature": 0.1,
+        "max_tokens": 512,
+    }
+    if item.get("json_mode"):
+        payload["response_format"] = {"type": "json_object"}
+
+    r = requests.post(f"{item['url'].rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=45)
     if r.status_code == 200:
-        content = r.json()["choices"][0]["message"]["content"]
-        if content and content.strip():
+        content = r.json()["choices"][0]["message"].get("content")
+        if isinstance(content, str) and content.strip():
             return strip_thinking(content)
-        raise Exception("Empty response")
+        raise Exception("Empty vision response")
     raise Exception(f"HTTP {r.status_code}")
 
 
@@ -214,7 +275,7 @@ def call_cohere(system_prompt, user_prompt, temperature=0.4):
             ],
             "temperature": temperature,
         },
-        timeout=45,
+        timeout=55,
     )
     if r.status_code == 200:
         return strip_thinking(r.json()["message"]["content"][0]["text"])
@@ -231,7 +292,7 @@ def call_cloudflare(system_prompt, user_prompt):
         url,
         headers={"Authorization": f"Bearer {token}"},
         json={"messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]},
-        timeout=45,
+        timeout=55,
     )
     if r.status_code == 200:
         return strip_thinking(r.json()["result"]["response"])
@@ -269,15 +330,63 @@ def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.5, req
             log_trace(step_name, prov, "✅ OK")
             return out, prov
         except Exception as e:
-            log_trace(step_name, f"{name}/{item.get('model', '')}", "❌ FAIL", str(e)[:40])
+            err = "Timeout" if "timed out" in str(e).lower() else str(e)[:40]
+            log_trace(step_name, f"{name}/{item.get('model', '')}", "❌ FAIL", err)
     return None, "All Failed"
 
 
-def vision_pick_from_grid(grid_bytes, title, num_images):
+def _run_vision_json(step_name, img_bytes, prompt):
+    b64 = base64.b64encode(img_bytes).decode("utf-8")
+
+    # ১) Gemini Vision (gemini-4-hydrogen সহ, 503 retry + পর্যাপ্ত timeout)
     api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key or not grid_bytes:
-        return 1, "No Vision Key", ""
-    b64 = base64.b64encode(grid_bytes).decode("utf-8")
+    if api_key:
+        for v_model in GEMINI_MODELS[:4]:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
+            payload = {
+                "contents": {"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]},
+                "generationConfig": {"responseMimeType": "application/json"},
+            }
+            v_timeout = 50 if "hydrogen" in v_model else 35
+            for attempt in range(2):
+                try:
+                    r = requests.post(url, json=payload, timeout=v_timeout)
+                    if r.status_code == 200:
+                        txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                        res = extract_json(txt)
+                        if res:
+                            return res, f"Gemini/{v_model}"
+                        break
+                    elif r.status_code == 503 and attempt == 0:
+                        time.sleep(3)
+                        continue
+                    else:
+                        log_trace(step_name, v_model, "❌ FAIL", f"HTTP {r.status_code}")
+                        break
+                except Exception as e:
+                    err = "Timeout" if "timed out" in str(e).lower() else str(e)[:30]
+                    log_trace(step_name, v_model, "❌ ERR", err)
+                    break
+
+    # ২) Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন (NVIDIA, FortyTwo, Groq, Z.ai, SambaNova, Mistral, OpenRouter)
+    for item in VISION_FALLBACK_CHAIN:
+        if not os.getenv(item["key_env"], ""):
+            continue
+        try:
+            txt = call_openai_vision(item, prompt, b64)
+            res = extract_json(txt)
+            if res:
+                return res, f"{item['name']}/{item['model']}"
+        except Exception as e:
+            err = "Timeout" if "timed out" in str(e).lower() else str(e)[:30]
+            log_trace(step_name, f"{item['name']}/{item['model']}", "❌ FAIL", err)
+
+    return None, "All Vision Failed"
+
+
+def vision_pick_from_grid(grid_bytes, title, num_images):
+    if not grid_bytes:
+        return 1, "No Grid", ""
     prompt = (
         f"News Headline: {title}\n"
         f"This grid shows {num_images} numbered stock photos (1 to {num_images}).\n"
@@ -285,56 +394,30 @@ def vision_pick_from_grid(grid_bytes, title, num_images):
         "If NONE of the photos match the topic well, return best_index: 0.\n"
         'Reply ONLY in JSON: {"best_index": 0, "reason": "short reason", "ai_prompt": "detailed English editorial photo prompt if 0"}'
     )
-    for v_model in GEMINI_MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
-        payload = {
-            "contents": {"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]},
-            "generationConfig": {"responseMimeType": "application/json"},
-        }
-        try:
-            r = requests.post(url, json=payload, timeout=30)
-            if r.status_code == 200:
-                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-                res = extract_json(txt)
-                if res:
-                    idx = int(res.get("best_index", 0))
-                    reason = res.get("reason", "")
-                    ai_p = res.get("ai_prompt", "")
-                    log_trace("Vision-Grid", v_model, "✅ Picked" if idx > 0 else "⚠️ Rejected All", f"#{idx} {reason[:35]}")
-                    return idx, reason, ai_p
-        except Exception as e:
-            log_trace("Vision-Grid", v_model, "❌ ERR", str(e)[:35])
+    res, prov = _run_vision_json("Vision-Grid", grid_bytes, prompt)
+    if res:
+        idx = int(res.get("best_index", 0))
+        reason = res.get("reason", "")
+        ai_p = res.get("ai_prompt", "")
+        log_trace("Vision-Grid", prov, "✅ Picked" if idx > 0 else "⚠️ Rejected All", f"#{idx} {reason[:35]}")
+        return idx, reason, ai_p
     return 1, "Vision fallback", ""
 
 
 def vision_check_bytes(img_bytes, title):
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key or not img_bytes:
-        return True, "No Vision Key", ""
-    b64 = base64.b64encode(img_bytes).decode("utf-8")
+    if not img_bytes:
+        return True, "No Img", ""
     prompt = (
         f"News Headline: {title}\n"
         "Check if this AI-generated image looks realistic, clean, free of garbled text/watermarks, and visually matches the news.\n"
         'Reply ONLY in JSON: {"pass": true/false, "reason": "short reason", "improved_prompt": "better detailed English prompt if false"}'
     )
-    for v_model in GEMINI_MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
-        payload = {
-            "contents": {"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]},
-            "generationConfig": {"responseMimeType": "application/json"},
-        }
-        try:
-            r = requests.post(url, json=payload, timeout=25)
-            if r.status_code == 200:
-                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-                res = extract_json(txt)
-                if res:
-                    passed = bool(res.get("pass", True))
-                    reason = res.get("reason", "")
-                    imp = res.get("improved_prompt", "")
-                    log_trace("Vision-AI-Img", v_model, "✅ PASS" if passed else "⚠️ REJECT", reason[:40])
-                    return passed, reason, imp
-        except Exception as e:
-            log_trace("Vision-AI-Img", v_model, "❌ ERR", str(e)[:35])
+    res, prov = _run_vision_json("Vision-AI-Img", img_bytes, prompt)
+    if res:
+        passed = bool(res.get("pass", True))
+        reason = res.get("reason", "")
+        imp = res.get("improved_prompt", "")
+        log_trace("Vision-AI-Img", prov, "✅ PASS" if passed else "⚠️ REJECT", reason[:40])
+        return passed, reason, imp
     return True, "Vision skipped", ""
-        
+
