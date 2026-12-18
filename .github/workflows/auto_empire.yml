@@ -11,7 +11,7 @@ on:
         required: false
         default: ''
       custom_title:
-        description: 'Custom Title (ইচ্ছা হলে নিজের শিরোনাম)'
+        description: 'Custom Title (দেওয়া হলে নিজস্ব শিরোনাম)'
         required: false
         default: ''
       custom_instructions:
@@ -25,7 +25,7 @@ permissions:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -60,6 +60,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          FORTYTWO_API_KEY: ${{ secrets.FORTYTWO_API_KEY }}
+          GONKA_API_KEY: ${{ secrets.GONKA_API_KEY }}
           SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -68,9 +70,11 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-          HF_API_KEY: ${{ secrets.HF_API_KEY }}
           REQUESTY_API_KEY: ${{ secrets.REQUESTY_API_KEY }}
           MEGANOVA_API_KEY: ${{ secrets.MEGANOVA_API_KEY }}
+          ANYAPI_API_KEY: ${{ secrets.ANYAPI_API_KEY }}
+          LITEROUTER_API_KEY: ${{ secrets.LITEROUTER_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
         run: python worker.py
 
       - name: Save Posted History
