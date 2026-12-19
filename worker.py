@@ -36,7 +36,7 @@ SENSITIVE_WORDS = []
 # স্তর ১ -> স্তর ২ -> স্তর ৩: ভেরিফাইড পাওয়ারফুল API চেইন (Gemini Helium + NVIDIA 40 RPM)
 WRITER_CHAIN = [
     {"name": "gemini"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4.1-flash", "json_mode": False},
     {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen3.5-397b-a17b", "json_mode": False},
     {"name": "gonka", "url": "https://hskyauefqcgbvgvxkluj.supabase.co/functions/v1/gonka", "key_env": "GONKA_API_KEY", "model": "zai-org/GLM-5.3-Flash"},
     {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-large-latest", "json_mode": True},
@@ -51,7 +51,7 @@ WRITER_CHAIN = [
 RESEARCH_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3-ultra-550b-a55b", "json_mode": False},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4.1-flash", "json_mode": False},
     {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gpt-oss-120b"},
     {"name": "cloudflare"},
     {"name": "cohere"},
@@ -59,7 +59,7 @@ RESEARCH_CHAIN = [
 
 TRANSLATOR_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4.1-flash", "json_mode": False},
     {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gemma-4-31B-it"},
     {"name": "cloudflare"},
     {"name": "cohere"},
@@ -82,7 +82,7 @@ SOLVER_JUDGE_CHAIN = [
 
 BENGALI_CHECK_CHAIN = [
     {"name": "cohere"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4.1-flash", "json_mode": False},
     {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-large-latest"},
     {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
     {"name": "literouter", "url": "https://api.literouter.com/v1", "key_env": "LITEROUTER_API_KEY", "model": "gemini-free"},
@@ -294,7 +294,7 @@ def human_polish_editor(article, custom_title="", custom_instructions=""):
     raw, _ = run_chain(
         "Human-Polish",
         [
-            {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
+            {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4.1-flash", "json_mode": False},
             {"name": "gemini"},
             {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen3.5-397b-a17b", "json_mode": False},
             {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
