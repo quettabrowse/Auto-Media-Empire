@@ -344,7 +344,9 @@ def _run_vision_json(step_name, img_bytes, prompt):
     # ১) Gemini Vision (gemini-helium সবার আগে)
     api_key = os.getenv("GEMINI_API_KEY")
     if api_key:
-        for v_model in GEMINI_MODELS[:5]:
+        v_list = ["gemini-3-flash-preview", "gemini-helium", "gemini-4-hydrogen"] if step_name == "Vision-AI-Img" else GEMINI_MODELS[:5]
+        for v_model in v_list:
+            
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
             payload = {
                 "contents": {"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]},
