@@ -139,7 +139,30 @@ def fetch_candidate_news(history, max_candidates=8):
             continue
     return candidates
 
-
+def fetch_nasa_candidates(keyword, count=4):
+    try:
+        q = urllib.parse.quote(keyword)
+        url = f"https://images-api.nasa.gov/search?q={q}&media_type=image"
+        r = requests.get(url, timeout=15)
+        if r.status_code == 200:
+            items = r.json().get("collection", {}).get("items", [])
+            candidates = []
+            for it in items[:count + 2]:
+                links = it.get("links", [])
+                img_url = next((l.get("href") for l in links if l.get("render") == "image"), None)
+                if img_url:
+                    ir = requests.get(img_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+                    if ir.status_code == 200 and len(ir.content) > 8000:
+                        candidates.append({"bytes": ir.content, "credit": "Image: NASA (Public Domain)"})
+                        if len(candidates) >= count:
+                            break
+            if candidates:
+                log_trace("NASA-Images", "Public-API", "✅ OK", f"{len(candidates)} photos")
+            return candidates
+    except Exception as e:
+        log_trace("NASA-Images", "Search", "❌ FAIL", str(e)[:35])
+    return []
+    
 def fetch_pixabay_candidates(keyword, count=6):
     api_key = os.getenv("PIXABAY_API_KEY")
     if not api_key:
