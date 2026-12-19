@@ -20,6 +20,7 @@ from media_engine import (
     fetch_candidate_news,
     fetch_article_text,
     fetch_google_news_rss,
+    fetch_nasa_candidates,
     fetch_pixabay_candidates,
     build_image_grid,
     generate_cloudflare_image,
@@ -32,11 +33,11 @@ from media_engine import (
 HISTORY_FILE = "posted_history.json"
 SENSITIVE_WORDS = []
 
-# স্তর ১ -> স্তর ২ -> স্তর ৩: ভেরিফাইড শক্তিশালী API চেইন (ডিসেম্বর ২০২৬)
+# স্তর ১ -> স্তর ২ -> স্তর ৩: ভেরিফাইড পাওয়ারফুল API চেইন (Gemini Helium + NVIDIA 40 RPM)
 WRITER_CHAIN = [
     {"name": "gemini"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": True},
-    {"name": "fortytwo", "url": "https://api.fortytwo.network/v1", "key_env": "FORTYTWO_API_KEY", "model": "deepseek/deepseek-v4.1-flash-1017:free", "json_mode": True},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen3.5-397b-a17b", "json_mode": False},
     {"name": "gonka", "url": "https://hskyauefqcgbvgvxkluj.supabase.co/functions/v1/gonka", "key_env": "GONKA_API_KEY", "model": "zai-org/GLM-5.3-Flash"},
     {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-large-latest", "json_mode": True},
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
@@ -50,16 +51,16 @@ WRITER_CHAIN = [
 RESEARCH_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3-ultra-550b-a55b", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
     {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gpt-oss-120b"},
-    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest"},
     {"name": "cloudflare"},
     {"name": "cohere"},
 ]
 
 TRANSLATOR_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
     {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gemma-4-31B-it"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
     {"name": "cloudflare"},
     {"name": "cohere"},
 ]
@@ -68,7 +69,6 @@ FACT_CHECK_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3-ultra-550b-a55b", "json_mode": False},
     {"name": "requesty", "url": "https://router.requesty.ai/v1", "key_env": "REQUESTY_API_KEY", "model": "nemotron-3-ultra-550b-a55b"},
-    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest"},
     {"name": "cohere"},
     {"name": "cloudflare"},
 ]
@@ -77,19 +77,17 @@ SOLVER_JUDGE_CHAIN = [
     {"name": "cohere"},
     {"name": "gemini"},
     {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3-ultra-550b-a55b", "json_mode": False},
-    {"name": "requesty", "url": "https://router.requesty.ai/v1", "key_env": "REQUESTY_API_KEY", "model": "nemotron-3-ultra-550b-a55b"},
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
 ]
 
 BENGALI_CHECK_CHAIN = [
     {"name": "cohere"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
     {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-large-latest"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
     {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
     {"name": "literouter", "url": "https://api.literouter.com/v1", "key_env": "LITEROUTER_API_KEY", "model": "gemini-free"},
 ]
 
-# ৫টি আলাদা মানুষের মতো লেখার স্টাইল (AI নিজেই খবরের ধরন বুঝে বেছে নেবে)
 ARTICLE_STYLES = [
     {
         "name": "Storytelling Explainer",
@@ -195,7 +193,6 @@ def pick_best_viral_news(candidates, history):
 
 
 def choose_best_style_ai(title, content_preview, history, custom_instructions=""):
-    # কাস্টম নির্দেশনা দেওয়া থাকলে ডিফল্ট ৫ স্টাইলের বদলে সম্পাদকের নির্দেশনাই চূড়ান্ত
     if custom_instructions:
         style = {
             "name": "Custom (Editor Override)",
@@ -244,11 +241,9 @@ def build_writer_sys(current_ist, chosen_style, custom_title="", custom_instruct
 {chosen_style['guide']}
 
 শিরোনাম (Title) লেখার কড়া ফর্মুলা (যদি সম্পাদক আলাদা শিরোনাম না দেন):
-- ছোট, ঝরঝরে ও এক পলকে বোঝা যায় এমন বাংলা শিরোনাম (৮ থেকে ১৪ শব্দের মধ্যে)।
-- পাঠকের মনে তীব্র কৌতূহল ও আগ্রহ জাগাবে—যেন দেখেই ক্লিক করে পড়তে ইচ্ছে হয় (যেমন: আসল সংখ্যার চমক, "কেন?" বা "কীভাবে?" প্রশ্ন, অথবা চমকে দেওয়া তথ্য)।
-- মিথ্যা ক্লিকবেট নয়—খবরের আসল সত্যটুকু রেখেই সহজ রোজকার বাংলা শব্দে লেখো।
-  * উদাহরণ (ভালো): "রাতের আকাশে এত তারা লুকিয়ে! হাবলের নতুন ছবি দেখে চমকে গেলেন বিজ্ঞানীরা"
-  * উদাহরণ (খারাপ): "মহাকাশে নক্ষত্রের চোখধাঁধানো সমুদ্র! হাবল টেলিস্কোপের নতুন ছবিতে মিলল অজানা জগতের খোঁজ"
+- ছোট, ঝরঝরে ও এক পলকে বোঝা যায় এমন সহজ বাংলা শিরোনাম (৮ থেকে ১৪ শব্দের মধ্যে)।
+- শিরোনাম বা লেখায় কখনোই "পোয়াবারো", "অরণ্যে রোদন"-এর মতো কঠিন বা পুরনো বাগধারা ব্যবহার করবে না—সবার চেনা রোজকার বাংলা শব্দ ব্যবহার করবে।
+- পাঠকের মনে তীব্র কৌতূহল ও আগ্রহ জাগাবে—যেন দেখেই ক্লিক করে পড়তে ইচ্ছে হয় (আসল সংখ্যার চমক, "কেন?" বা "কীভাবে?" প্রশ্ন, অথবা চমকে দেওয়া তথ্য)।
 
 মূল নিয়মাবলি (সম্পাদকের নির্দেশনা না থাকলে এগুলো মানবে):
 ১. সত্যতা ও ভারতীয় প্রেক্ষাপট:
@@ -256,9 +251,9 @@ def build_writer_sys(current_ist, chosen_style, custom_title="", custom_instruct
    - মুদ্রার হিসাব বোঝাতে হলে অবশ্যই **ভারতীয় মুদ্রা (টাকা বা রুপি)** ব্যবহার করবে—কখনোই 'বাংলাদেশি মুদ্রা' লিখবে না।
    - ভারতের ব্যবহারকারীদের ওপর এর প্রভাব থাকলে ২-৩ লাইনে তা উল্লেখ করবে।
 ২. ১০০% মানুষের মতো লেখার নিয়ম (AI-ছোঁয়া নিষিদ্ধ):
-   - নিষিদ্ধ শব্দ/বাক্য: "অতল গহ্বরে", "নতুন দিগন্ত খুলে দিয়েছে", "বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "বৈপ্লবিক পরিবর্তন", "অভূতপূর্ব সাফল্য"—এগুলো লিখবে না।
+   - নিষিদ্ধ শব্দ/বাক্য: "অতল গহ্বরে", "নতুন দিগন্ত খুলে দিয়েছে", "বর্তমান যুগে", "পরিশেষে বলা যায়", "উল্লেখ্য যে", "বৈপ্লবিক পরিবর্তন", "অভূতপূর্ব সাফল্য", "পোয়াবারো"—এগুলো লিখবে না।
    - প্রথম লাইনে কোনো কবিতা বা দর্শন নয়—সরাসরি আসল খবর ও চমক দিয়ে শুরু করবে (প্রথম ২ লাইনই গুগলের Meta Description)।
-   - বাক্যের ছন্দে বৈচিত্র্য রাখবে: লম্বা ব্যাখ্যার মাঝে মাঝে ২-৪ শব্দের ছোট বাক্য (যেমন: "কিন্তু ব্যাপারটা এত সহজ নয়।", "আসল চমকটা এখানেই।") ব্যবহার করবে।
+   - বাক্যের ছন্দে বৈচিত্র্য রাখবে: লম্বা ব্যাখ্যার মাঝে মাঝে ২-৪ শব্দের ছোট বাক্য ব্যবহার করবে।
    - কঠিন কোনো ইংরেজি টেকনিক্যাল শব্দ এলে 'বাংলা (English)' ফরম্যাটে লিখে পাশে রোজকার জীবনের ১টি সহজ উদাহরণ দিয়ে বুঝিয়ে দেবে।
    - কোনো কোটেশন (Quote) থাকলে তা অবশ্যই ঝরঝরে বাংলায় অনুবাদ করে দেবে।
    - লেখার শেষে উপদেশ দিয়ে শেষ করবে না; খবর যেখানে শেষ, লেখাও সেখানেই স্বাভাবিকভাবে শেষ হবে।
@@ -272,13 +267,13 @@ def build_writer_sys(current_ist, chosen_style, custom_title="", custom_instruct
    - কখনোই <h1> ট্যাগ দেবে না।
 ৪. সরাসরি নিচের হুবহু বৈধ JSON ফরম্যাটে উত্তর দাও:
 {{
-  "title": "সহজ, কৌতূহল-জাগানো ও ক্লিকেবল ভারতীয় বাংলা শিরোনাম (পত্রিকার নাম ছাড়া)",
+  "title": "সহজ, কৌতূহল-জাগানো ও ক্লিকেবল ভারতীয় বাংলা শিরোনাম (পত্রিকার নাম ও কঠিন বাগধারা ছাড়া)",
   "category": "যেকোনো একটি বেছে নাও: 'AI নিউজ', 'মহাকাশ ও বিজ্ঞান', 'সাইবার নিরাপত্তা', 'টেকনোলজি'",
   "image_alt": "ছবির জন্য SEO-বান্ধব সহজ বাংলা বর্ণনা (৮-১২ শব্দ)",
   "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (সব HTML অ্যাট্রিবিউটে সিঙ্গেল কোটেশন ' ব্যবহার করে)",
   "fb_caption": "ফেসবুক ও ইনস্টাগ্রামের জন্য আকর্ষণীয় বাংলা ক্যাপশন: শুরুতে ১ লাইনের চমক, এরপর ৩টি ছোট বুলেট পয়েন্টে মূল খবর, শেষে পাঠকদের জন্য ১টি সহজ প্রশ্ন এবং ৪-৫টি প্রাসঙ্গিক হ্যাশট্যাগ (#TheDailyInsight সহ)",
   "image_keyword": "2 to 3 visual English words for stock photo search (avoid brand or model names)",
-  "ai_image_prompt": "Detailed realistic editorial photo description in English without any text or nameplates",
+  "ai_image_prompt": "Detailed realistic editorial photo description in English without any text, letters, numbers, logos, or nameplates",
   "tags": ["Tag1", "Tag2", "Tag3"]
 }}"""
 
@@ -292,19 +287,17 @@ def human_polish_editor(article, custom_title="", custom_instructions=""):
         )
     polish_sys = f"""তুমি একজন অভিজ্ঞ ভারতীয় বাঙালি চিফ এডিটর। নিচের বাংলা আর্টিকেলটি পড়ে এর ভাষা আরও সহজ, স্বাভাবিক ও মানুষের মতো করে দাও:
 {override_note}- কোনো আসল তথ্য, সংখ্যা, তারিখ, নাম বা HTML ডিজাইন বদলাবে না।
-- শিরোনামটি যদি বেশি লম্বা, খটমট বা কম আকর্ষণীয় হয় (এবং সম্পাদক আলাদা শিরোনাম না দিয়ে থাকেন), তবে সেটিকে আরও সহজ, কৌতূহল-জাগানো ও ক্লিকেবল করো (৮-১৪ শব্দ)।
-- কোথাও AI-এর মতো খটমট শব্দ ("অতল গহ্বরে", "নতুন দিগন্ত", "পরিশেষে", "উল্লেখ্য যে") বা 'বাংলাদেশি মুদ্রা' থাকলে তা মুছে সহজ ভারতীয় বাংলা ও ভারতীয় মুদ্রা করে দাও।
-- কোনো কোটেশন ইংরেজিতে থাকলে তা বাংলায় অনুবাদ করে দাও।
+- শিরোনাম বা লেখায় কোনো কঠিন বাগধারা ("পোয়াবারো" ইত্যাদি) বা AI-এর মতো খটমট শব্দ থাকলে তা মুছে সবার চেনা সহজ ভারতীয় বাংলা করে দাও।
+- কোনো 'বাংলাদেশি মুদ্রা' থাকলে তা ভারতীয় মুদ্রা করে দাও এবং কোনো কোটেশন ইংরেজিতে থাকলে বাংলায় অনুবাদ করে দাও।
 - HTML অ্যাট্রিবিউটে সবসময় সিঙ্গেল কোটেশন ' রাখবে।
 সরাসরি আগের মতোই হুবহু বৈধ JSON ফরম্যাটে উত্তর দাও।"""
     raw, _ = run_chain(
         "Human-Polish",
         [
-            {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": True},
-            {"name": "fortytwo", "url": "https://api.fortytwo.network/v1", "key_env": "FORTYTWO_API_KEY", "model": "deepseek/deepseek-v4.1-flash-1017:free", "json_mode": True},
+            {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "deepseek-ai/deepseek-v4-flash", "json_mode": False},
             {"name": "gemini"},
+            {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen3.5-397b-a17b", "json_mode": False},
             {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
-            {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest", "json_mode": True},
         ],
         polish_sys,
         json.dumps(article, ensure_ascii=False),
@@ -395,14 +388,14 @@ def publish_to_blogger(title, html_content, tags, is_draft=False):
     if r.status_code in (200, 201):
         return r.json().get("url", "Draft Saved (Blogger Dashboard)")
     raise Exception(f"Blogger HTTP {r.status_code}: {r.text[:120]}")
-    
+
+
 def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link):
     page_id = os.getenv("FB_PAGE_ID")
     token = os.getenv("FB_PAGE_ACCESS_TOKEN")
     if not page_id or not token or not feed_img_url:
         return "Skipped (No FB Keys/Image)"
 
-    # 1. Facebook Feed Photo Post
     r = requests.post(
         f"https://graph.facebook.com/v21.0/{page_id}/photos",
         data={"url": feed_img_url, "message": caption, "access_token": token},
@@ -412,7 +405,6 @@ def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link):
     if not post_id:
         raise Exception(f"FB Photo Error: {r}")
 
-    # 2. First Comment with Blog Link
     comment_note = "Comment OK"
     if blog_link and blog_link.startswith("http"):
         time.sleep(5)
@@ -424,7 +416,6 @@ def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link):
         if "id" not in c_res:
             comment_note = "Comment Warn"
 
-    # 3. Facebook Auto-Story (আলাদা ৯:১৬ স্টোরি কার্ড দিয়ে)
     story_note = "Story OK"
     st_url = story_img_url or feed_img_url
     try:
@@ -528,7 +519,6 @@ def send_telegram_photo_report(photo_url, short_caption, trace_text):
             hdr = f"📊 <b>AI Execution Trace ({i+1}/{len(chunks)}):</b>\n"
             send_telegram_text(f"{hdr}<pre>{html.escape(ch)}</pre>")
 
-
 def run_checkers(source_facts, article, current_ist, custom_instructions=""):
     trans_sys = "Translate the Bengali news article accurately into plain English, keeping all numbers, dates, names, and claims."
     translated_en, _ = run_chain("Translator", TRANSLATOR_CHAIN, trans_sys, article["html_content"][:12000], temperature=0.1)
@@ -555,7 +545,7 @@ def run_checkers(source_facts, article, current_ist, custom_instructions=""):
         else ""
     )
     bn_sys = f"""তুমি একজন কঠোর ভারতীয় বাঙালি চিফ এডিটর। বাংলা শিরোনাম ও লেখাটি যাচাই করো:{custom_rule}
-১. কোথাও বাংলা বানান ভুল, ভাঙা শব্দ, বাংলাদেশি মুদ্রা বা AI-এর মতো কৃত্রিম ভাষা আছে কি না।
+১. কোথাও বাংলা বানান ভুল, ভাঙা শব্দ, বাংলাদেশি মুদ্রা বা কঠিন বাগধারা ("পোয়াবারো" ইত্যাদি) আছে কি না।
 ২. শিরোনামটি সহজ, কৌতূহল-জাগানো, ক্লিকেবল ও খবরের মূল ভাবের সাথে মিলছে কি না এবং শিরোনামে অন্য পত্রিকার নাম নেই তো।
 ৩. ভাষা সহজ, স্বাভাবিক ও নির্দোষ কি না এবং কোনো কোটেশন ইংরেজিতে পড়ে নেই তো।
 সরাসরি নিচের JSON-এ উত্তর দাও:
@@ -606,8 +596,13 @@ def find_best_images(article, fallback_title):
     raw_bytes = None
     chosen_credit = ""
 
-    # Step 1: Pixabay Grid Method + Multi-Provider Vision AI Pick
-    candidates = fetch_pixabay_candidates(kw1, count=6)
+    # Step 1: মহাকাশ/বিজ্ঞান খবরে NASA-র আসল ছবি + Pixabay গ্রিড
+    candidates = []
+    space_words = ("nasa", "space", "hubble", "jwst", "webb", "mars", "moon", "galaxy", "star", "planet", "orbit", "telescope")
+    if category == "মহাকাশ ও বিজ্ঞান" or any(w in fallback_title.lower() for w in space_words):
+        candidates.extend(fetch_nasa_candidates(kw1, count=3))
+    candidates.extend(fetch_pixabay_candidates(kw1, count=6 - len(candidates)))
+
     if candidates:
         grid_bytes = build_image_grid(candidates)
         best_idx, _, suggested_prompt = vision_pick_from_grid(grid_bytes, article["title"], len(candidates))
@@ -634,7 +629,6 @@ def find_best_images(article, fallback_title):
         raw_bytes = candidates[0]["bytes"]
         chosen_credit = candidates[0]["credit"]
 
-    # Step 3: ব্লগ (16:9), ফিড কার্ড (4:5), এবং আলাদা স্টোরি কার্ড (9:16) তৈরি
     blog_img_bytes = style_blog_image_16_9(raw_bytes) if raw_bytes else create_social_news_card(None, article["title"], category)
     social_card_bytes = create_social_news_card(raw_bytes, article["title"], category)
     story_card_bytes = create_story_news_card(raw_bytes, article["title"], category)
@@ -644,7 +638,6 @@ def find_best_images(article, fallback_title):
     story_card_url = upload_image_permanent(story_card_bytes, name="story") or social_card_url
 
     return blog_img_url, social_card_url, story_card_url, chosen_credit
-
 
 def main():
     current_ist = get_india_datetime()
@@ -703,7 +696,6 @@ def main():
     if len(source_facts.strip()) < 150:
         source_facts = f"Original Headline: {news['title']}\n\n{news['content'][:4500]}"
 
-    # AI নিজেই সেরা স্টাইল বাছবে (Custom Instructions থাকলে সম্পাদকের নির্দেশনাই সর্বোচ্চ!)
     chosen_style = choose_best_style_ai(news["title"], news["content"], history, custom_instructions)
     writer_sys = build_writer_sys(current_ist, chosen_style, custom_title=custom_title, custom_instructions=custom_instructions)
 
@@ -723,7 +715,6 @@ def main():
 
     article["title"] = custom_title if custom_title else clean_bengali_title(article["title"])
 
-    # মানুষের মতো সাবলীল ভাষা করতে ফাইনাল পলিশ (কাস্টম নির্দেশনা অক্ষত রেখে)
     article = human_polish_editor(article, custom_title=custom_title, custom_instructions=custom_instructions)
     article["title"] = custom_title if custom_title else clean_bengali_title(article["title"])
 
@@ -866,3 +857,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
