@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 TRACE_LOG = []
 
 GEMINI_MODELS = [
+    "gemini-helium",
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
     "gemini-3.6-flash",
@@ -16,15 +17,14 @@ GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
 ]
 
-# Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন (ডিসেম্বর ২০২৬ ভেরিফাইড ID)
+# Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন (NVIDIA Qwen/MiniMax + Groq + Z.ai + SambaNova + Mistral + OpenRouter)
 VISION_FALLBACK_CHAIN = [
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": True},
-    {"name": "fortytwo", "url": "https://api.fortytwo.network/v1", "key_env": "FORTYTWO_API_KEY", "model": "deepseek/deepseek-v4.1-flash-1017:free", "json_mode": True},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen3.5-397b-a17b", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "minimaxai/minimax-m3", "json_mode": False},
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "qwen/qwen3.8-27b", "json_mode": True},
     {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.6v-flash", "json_mode": False},
     {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gemma-4-31B-it", "json_mode": False},
     {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest", "json_mode": True},
-    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "nvidia/nemotron-3.5-super-vl:free", "json_mode": False},
     {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free", "json_mode": False},
 ]
 
@@ -74,7 +74,7 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
     if not api_key:
         return None, "No GEMINI_API_KEY"
 
-    gen_config = {"temperature": temperature, "maxOutputTokens": 8192}
+    gen_config = {"temperature": temperature, "maxOutputTokens": 16384}
     if not use_search and (require_json or "JSON" in system_prompt):
         gen_config["responseMimeType"] = "application/json"
 
@@ -88,7 +88,7 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
         if use_search:
             payload["tools"] = [{"google_search": {}}]
 
-        req_timeout = 75 if "hydrogen" in model else 55
+        req_timeout = 120 if ("helium" in model or "hydrogen" in model) else 75
         for attempt in range(2):
             try:
                 r = requests.post(url, json=payload, timeout=req_timeout)
@@ -140,7 +140,7 @@ def tavily_search(query, max_results=4):
                 "max_results": max_results,
                 "include_answer": True,
             },
-            timeout=20,
+            timeout=25,
         )
         if r.status_code == 200:
             data = r.json()
@@ -211,13 +211,16 @@ def call_openai_compat(url, api_key, model, system_prompt, user_prompt, temperat
             {"role": "user", "content": user_prompt},
         ],
         "temperature": safe_temp,
-        "max_tokens": 4096,
+        "max_tokens": 16384,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
 
+    heavy = any(k in model.lower() for k in ("nemotron", "deepseek", "qwen3.5", "kimi", "ultra", "large"))
+    req_timeout = 120 if heavy else 65
+
     for attempt in range(2):
-        r = requests.post(f"{url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=65)
+        r = requests.post(f"{url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=req_timeout)
         if r.status_code == 200:
             content = r.json()["choices"][0]["message"].get("content")
             if isinstance(content, str) and content.strip():
@@ -246,12 +249,12 @@ def call_openai_vision(item, prompt, b64_jpeg):
             }
         ],
         "temperature": 0.1,
-        "max_tokens": 512,
+        "max_tokens": 1024,
     }
     if item.get("json_mode"):
         payload["response_format"] = {"type": "json_object"}
 
-    r = requests.post(f"{item['url'].rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=45)
+    r = requests.post(f"{item['url'].rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=60)
     if r.status_code == 200:
         content = r.json()["choices"][0]["message"].get("content")
         if isinstance(content, str) and content.strip():
@@ -275,7 +278,7 @@ def call_cohere(system_prompt, user_prompt, temperature=0.4):
             ],
             "temperature": temperature,
         },
-        timeout=55,
+        timeout=65,
     )
     if r.status_code == 200:
         return strip_thinking(r.json()["message"]["content"][0]["text"])
@@ -292,7 +295,7 @@ def call_cloudflare(system_prompt, user_prompt):
         url,
         headers={"Authorization": f"Bearer {token}"},
         json={"messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]},
-        timeout=55,
+        timeout=60,
     )
     if r.status_code == 200:
         return strip_thinking(r.json()["result"]["response"])
@@ -338,16 +341,16 @@ def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.5, req
 def _run_vision_json(step_name, img_bytes, prompt):
     b64 = base64.b64encode(img_bytes).decode("utf-8")
 
-    # ১) Gemini Vision (gemini-4-hydrogen সহ, 503 retry + পর্যাপ্ত timeout)
+    # ১) Gemini Vision (gemini-helium সবার আগে)
     api_key = os.getenv("GEMINI_API_KEY")
     if api_key:
-        for v_model in GEMINI_MODELS[:4]:
+        for v_model in GEMINI_MODELS[:5]:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
             payload = {
                 "contents": {"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]},
                 "generationConfig": {"responseMimeType": "application/json"},
             }
-            v_timeout = 50 if "hydrogen" in v_model else 35
+            v_timeout = 60 if ("helium" in v_model or "hydrogen" in v_model) else 40
             for attempt in range(2):
                 try:
                     r = requests.post(url, json=payload, timeout=v_timeout)
@@ -368,7 +371,7 @@ def _run_vision_json(step_name, img_bytes, prompt):
                     log_trace(step_name, v_model, "❌ ERR", err)
                     break
 
-    # ২) Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন (NVIDIA, FortyTwo, Groq, Z.ai, SambaNova, Mistral, OpenRouter)
+    # ২) Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন
     for item in VISION_FALLBACK_CHAIN:
         if not os.getenv(item["key_env"], ""):
             continue
@@ -420,4 +423,4 @@ def vision_check_bytes(img_bytes, title):
         log_trace("Vision-AI-Img", prov, "✅ PASS" if passed else "⚠️ REJECT", reason[:40])
         return passed, reason, imp
     return True, "Vision skipped", ""
-
+    
