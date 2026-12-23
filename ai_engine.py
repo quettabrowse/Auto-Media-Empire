@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 TRACE_LOG = []
 
 GEMINI_MODELS = [
+    "gemini-4-neon",
     "gemini-helium",
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
@@ -88,7 +89,8 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
         if use_search:
             payload["tools"] = [{"google_search": {}}]
 
-        req_timeout = 120 if ("helium" in model or "hydrogen" in model) else 75
+                req_timeout = 120 if any(k in model for k in ("neon", "helium", "hydrogen")) else 75
+
         for attempt in range(2):
             try:
                 r = requests.post(url, json=payload, timeout=req_timeout)
