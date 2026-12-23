@@ -51,24 +51,22 @@ WRITER_CHAIN = [
 RESEARCH_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "minimaxai/minimax-m3.1-flash", "json_mode": False},
     {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gpt-oss-120b"},
     {"name": "cloudflare"},
     {"name": "cohere"},
 ]
 
-TRANSLATOR_CHAIN = [
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "minimaxai/minimax-m3.1-flash", "json_mode": False},
-    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
-    {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gemma-4-31b-it"},
-    {"name": "cloudflare"},
+DEEP_RESEARCH_CHAIN = [
     {"name": "cohere"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
+    {"name": "gemini"},
 ]
 
 FACT_CHECK_CHAIN = [
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "minimaxai/minimax-m3.1-flash", "json_mode": False},
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "cohere"},
+    {"name": "gemini"},
     {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
     {"name": "cloudflare"},
 ]
@@ -82,11 +80,11 @@ SOLVER_JUDGE_CHAIN = [
 
 BENGALI_CHECK_CHAIN = [
     {"name": "cohere"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "minimaxai/minimax-m3.1-flash", "json_mode": False},
-    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-large-latest"},
-    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.7-flash"},
-    {"name": "literouter", "url": "https://api.literouter.com/v1", "key_env": "LITEROUTER_API_KEY", "model": "gemini-free"},
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
+    {"name": "gemini"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
 ]
+
 
 ARTICLE_STYLES = [
     {
@@ -115,24 +113,24 @@ ARTICLE_STYLES = [
             "(<div style='background:#f0f7ff; border-left:4px solid #0f4c81; padding:14px 16px; border-radius:6px; margin:20px 0;'>...</div>) "
             "দিয়ে ৩-৪টি মূল পরিসংখ্যান বুলেট পয়েন্টে দেখাও। এরপর সহজ ভাষায় বিস্তারিত ব্যাখ্যা করবে।"
         ),
-    },
+    },   
     {
         "name": "Impact & Reality Check",
         "best_for": "আইন, নিরাপত্তা, চাকরি, স্বাস্থ্য, পড়াশোনা বা সাধারণ মানুষের ওপর প্রভাব",
         "guide": (
-            "স্টাইল ৪ (ভালো-মন্দ ও বাস্তব প্রভাব): কোনো নীল ফ্যাক্ট-বক্স দেবে না। "
-            "এই নতুন প্রযুক্তি বা ঘটনার ভালো দিক, ঝুঁকি এবং সাধারণ মানুষের জীবনে এর বাস্তব প্রভাব কী—তা সহজ উদাহরণসহ সাব-হেডিং দিয়ে লিখবে।"
+            "স্টাইল ৪ (ভালো-মন্দ ও বাস্তব বিশ্লেষণ): কোনো নীল ফ্যাক্ট-বক্স দেবে না। "
+            "এই নতুন প্রযুক্তি বা ঘটনার ভালো দিক, বাস্তব ঝুঁকি ও চ্যালেঞ্জ কী—তা সহজ ও প্রাসঙ্গিক উদাহরণসহ সাব-হেডিং দিয়ে স্বাভাবিকভাবে ব্যাখ্যা করবে।"
         ),
     },
     {
         "name": "Clean & Crisp News",
         "best_for": "প্রতিদিনের ছোট, দ্রুত বা ব্রেকিং টেক-নিউজ",
         "guide": (
-            "স্টাইল ৫ (সোজাসাপ্টা ও ঝকঝকে রিপোর্ট): কোনো ফ্যাক্ট-বক্স, কোনো কোটেশন বক্স বা বুলেট লিস্ট ছাড়াই "
-            "শুধুমাত্র পরিষ্কার ২-৩টি সাব-হেডিং এবং ছোট ছোট প্যারাগ্রাফে একদম প্রফেশনাল খবরের কাগজের মতো লিখবে।"
+            "স্টাইল ৫ (সোজাসাপ্টা ও ঝকঝকে ব্রেকিং রিপোর্ট): কোনো ফ্যাক্ট-বক্স, কোটেশন বক্স বা বুলেট লিস্ট ছাড়াই "
+            "প্রথম লাইনেই মূল চমক দিয়ে শুরু করবে এবং ২-৩টি পরিষ্কার সাব-হেডিং ও ছোট ছোট প্যারাগ্রাফে একদম প্রফেশনাল খবরের কাগজের মতো লিখবে।"
         ),
     },
-]
+]    
 
 def get_india_datetime():
     ist = timezone(timedelta(hours=5, minutes=30))
@@ -235,6 +233,7 @@ def build_writer_sys(current_ist, chosen_style, custom_title="", custom_instruct
 বর্তমান তারিখ ও সময় (ভারতীয় সময়): {current_ist}
 {override_block}
 তোমার লেখার মূল উদ্দেশ্য: জটিল ও গভীর বিজ্ঞান বা প্রযুক্তির খবরকে একদম জলের মতো সহজ ভারতীয় বাংলায় মানুষকে বোঝানো—যেন পড়লে মনে হয় কোনো মানুষ নিজের অভিজ্ঞতা থেকে সহজ করে বুঝিয়ে বলছেন, বিন্দুমাত্র AI-এর ছোঁয়া না থাকে।
+- লেখা শুরু করার আগে নিচের সব রিসার্চ নোট ভালো করে পড়ে পুরো বিষয়টা নিজে পরিষ্কারভাবে বুঝে নাও, তারপর একদম গুছিয়ে ও সহজ বাংলায় লেখো।
 
 আজকের লেখার স্টাইল:
 {chosen_style['guide']}
@@ -255,7 +254,7 @@ def build_writer_sys(current_ist, chosen_style, custom_title="", custom_instruct
    - নিষিদ্ধ শব্দ/বাক্য: "বদলে যাওয়া", "নতুন দিগন্ত খুলে দিয়েছে", "বর্তমান যুগে", "ভবিষ্যতে বলা যায়", "উল্লেখ্য যে", "বৈপ্লবিক পরিবর্তন", "অভূতপূর্ব সাফল্য", "পোয়াবারো"—এগুলো লিখবে না।
    - প্রথম লাইনে কোনো ভূমিকা বা দর্শন নয়—সরাসরি আসল খবর ও চমক দিয়ে শুরু করবে (প্রথম ২ লাইনই গুগলের Meta Description)।
    - বাক্যের ছন্দে বৈচিত্র্য রাখবে: লম্বা বাক্যের সাথে মাঝে ১-২ লাইনের ছোট বাক্য ব্যবহার করবে।
-   - কঠিন কোনো ইংরেজি টেকনিক্যাল শব্দ এলে 'বাংলা (English)' ফরম্যাটে লিখে পাশে রোজকার জীবনের ১টি সহজ উদাহরণ দিয়ে বুঝিয়ে দেবে।
+   - কঠিন কোনো ইংরেজি টেকনিক্যাল শব্দ এলে 'বাংলা (English)' ফরম্যাটে লিখে পাশে রোজকার জীবনের উদাহরণ অবশ্যই দেবে—তবে সেই উদাহরণ যেন ১০০% সঠিক, প্রাসঙ্গিক ও আসল প্রযুক্তির সাথে পুরোপুরি মেলে; কখনোই বানানো, ভুল বা বেকার উদাহরণ দেবে না।  
    - কোনো কোটেশন (Quote) থাকলে তা সরাসরি ঝরঝরে বাংলায় অনুবাদ করে দেবে।
    - লেখার শেষে 'উপসংহার' দিয়ে শেষ করবে না; খবর যেভাবে শেষ, লেখাও সেভাবেই স্বাভাবিকভাবে শেষ হবে।
 ৩. লেখার দৈর্ঘ্য ও HTML ডিজাইন:
@@ -519,12 +518,10 @@ def send_telegram_photo_report(photo_url, short_caption, trace_text):
             send_telegram_text(f"{hdr}<pre>{html.escape(ch)}</pre>")
 
 def run_checkers(source_facts, article, current_ist, custom_instructions=""):
-    trans_sys = "Translate the Bengali news article accurately into plain English, keeping all numbers, dates, names, and claims intact."
-    translated_en, _ = run_chain("Translator", TRANSLATOR_CHAIN, trans_sys, article["html_content"][:12000], temperature=0.1)
-
     fact_sys = (
         f"Today's exact date in India is {current_ist}.\n"
-        "Compare the Translated Article body against the Original Source Facts.\n"
+        "You understand both Bengali and English fluently. Compare the Bengali Article directly against the English Source Facts.\n"
+        "NOTE: Accurate currency conversions to Indian Rupees (Lakh/Crore INR, e.g., $3M USD ≈ 25 Crore INR) are CORRECT—do NOT flag them as errors.\n"
         "IGNORE creative title phrasing, custom layout/style, and minor spelling differences.\n"
         "FAIL only if the article is about a completely different invented topic, major fabricated event, wrong number, or harmful lie.\n"
         'Reply ONLY in JSON: {"status": "PASS" or "FAIL", "reason": "short reason"}'
@@ -533,7 +530,7 @@ def run_checkers(source_facts, article, current_ist, custom_instructions=""):
         "Fact-Checker",
         FACT_CHECK_CHAIN,
         fact_sys,
-        f"Source Facts:\n{source_facts[:8000]}\n\nTranslated Article:\n{(translated_en or article['html_content'])[:8000]}",
+        f"Source Facts (English):\n{source_facts[:8000]}\n\nArticle (Bengali):\n{article['title']}\n{article['html_content'][:9000]}",
         temperature=0.1,
     )
     fact_json = extract_json(fact_raw) or {"status": "PASS", "reason": "OK"}
@@ -564,7 +561,6 @@ def run_checkers(source_facts, article, current_ist, custom_instructions=""):
     if bn_json.get("status", "").upper() != "PASS":
         style_issues.append(f"বাংলা/টাইটেল দোষ: {bn_json.get('reason')}")
     return fact_issues, style_issues
-
 
 def judge_fact_dispute(source_facts, article, fact_issues, current_ist, raw_topic="", is_custom=False):
     live_proof = gemini_live_search(raw_topic or article["title"], current_ist)
@@ -679,20 +675,30 @@ def main():
         }
         log_trace("Source", picked["source_name"], "✅ Found", picked["title"][:45])
 
-    res_sys = (
+        res_sys_a = (
         f"Today's exact date in India is {current_ist}. "
-        "Extract ONLY verified facts, exact dates, numbers, company/person names, and quotes in clear English bullet points. "
+        "Extract ONLY verified facts, exact dates, numbers, company/person names, and quotes in 6-8 concise English bullet points. "
         "Cross-verify facts across the main article and Tavily/Google News results."
+    )
+    res_sys_b = (
+        f"Today's exact date in India is {current_ist}. "
+        "Provide deep background context, why this technology/news matters, and 1-2 100% technically accurate real-life analogies to explain any complex concept simply (max 5 concise English bullet points)."
     )
     res_user = (
         f"Headline/Topic: {news['title']}\n\n"
-        f"Main Content:\n{news['content']}\n\n"
-        f"Tavily/Live Web Evidence:\n{live_search_notes}\n\n"
-        f"Google News RSS:\n{news.get('extra_web', '')}"
+        f"Main Content:\n{news['content'][:5000]}\n\n"
+        f"Tavily/Live Web Evidence:\n{live_search_notes[:3000]}\n\n"
+        f"Google News RSS:\n{news.get('extra_web', '')[:1500]}"
     )
-    notes_a, _ = run_chain("Research-A", RESEARCH_CHAIN, res_sys, res_user, temperature=0.2)
+    notes_a, _ = run_chain("Research-A", RESEARCH_CHAIN, res_sys_a, res_user, temperature=0.2)
+    notes_b, _ = run_chain("Research-B", DEEP_RESEARCH_CHAIN, res_sys_b, res_user, temperature=0.3)
 
-    source_facts = f"Original Headline: {news['title']}\n\nTavily/Live Web:\n{live_search_notes}\n\nResearch A:\n{notes_a or ''}"
+    source_facts = (
+        f"Original Headline: {news['title']}\n\n"
+        f"Tavily/Live Web:\n{live_search_notes[:2500]}\n\n"
+        f"Research A (Verified Facts & Numbers):\n{(notes_a or '')[:2200]}\n\n"
+        f"Research B (Deep Context & Accurate Analogies):\n{(notes_b or '')[:2200]}"
+    )
     if len(source_facts.strip()) < 150:
         source_facts = f"Original Headline: {news['title']}\n\n{news['content'][:4500]}"
 
