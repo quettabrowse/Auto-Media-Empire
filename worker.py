@@ -675,7 +675,7 @@ def main():
         }
         log_trace("Source", picked["source_name"], "✅ Found", picked["title"][:45])
 
-        res_sys_a = (
+    res_sys_a = (
         f"Today's exact date in India is {current_ist}. "
         "Extract ONLY verified facts, exact dates, numbers, company/person names, and quotes in 6-8 concise English bullet points. "
         "Cross-verify facts across the main article and Tavily/Google News results."
