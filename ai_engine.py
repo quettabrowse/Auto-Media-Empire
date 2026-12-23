@@ -17,15 +17,15 @@ GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
 ]
 
-# Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন (NVIDIA Qwen/MiniMax + Groq + Z.ai + SambaNova + Mistral + OpenRouter)
+# Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন (NVIDIA 40 RPM + Groq + Z.ai + SambaNova + Mistral + OpenRouter)
 VISION_FALLBACK_CHAIN = [
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen3.5-397b-a17b", "json_mode": False},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "minimaxai/minimax-m3", "json_mode": False},
-    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "qwen/qwen3.8-27b", "json_mode": True},
-    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.6v-flash", "json_mode": False},
-    {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gemma-4-31B-it", "json_mode": False},
-    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest", "json_mode": True},
-    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen4-35b-a3b"},
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "qwen/qwen3.5-27b"},
+    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.6v-flash", "json_mode": True},
+    {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gemma-4-31b-it"},
+    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest"},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"},
 ]
 
 
@@ -125,7 +125,6 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
 
     return None, "All Gemini Failed"
 
-
 def tavily_search(query, max_results=4):
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
@@ -150,8 +149,8 @@ def tavily_search(query, max_results=4):
             for res in data.get("results", [])[:max_results]:
                 title = res.get("title", "")
                 content = res.get("content", "")[:500]
-                url = res.get("url", "")
-                chunks.append(f"- {title} ({url}): {content}")
+                uri = res.get("url", "")
+                chunks.append(f"- {title} ({uri}): {content}")
             out = "\n".join(chunks)
             if out:
                 log_trace("Tavily-Search", "Tavily", "✅ OK", f"{len(out)} chars")
@@ -211,7 +210,7 @@ def call_openai_compat(url, api_key, model, system_prompt, user_prompt, temperat
             {"role": "user", "content": user_prompt},
         ],
         "temperature": safe_temp,
-        "max_tokens": 16384,
+        "max_tokens": 8192,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
@@ -261,7 +260,6 @@ def call_openai_vision(item, prompt, b64_jpeg):
             return strip_thinking(content)
         raise Exception("Empty vision response")
     raise Exception(f"HTTP {r.status_code}")
-
 
 def call_cohere(system_prompt, user_prompt, temperature=0.4):
     api_key = os.getenv("COHERE_API_KEY")
@@ -341,12 +339,11 @@ def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.5, req
 def _run_vision_json(step_name, img_bytes, prompt):
     b64 = base64.b64encode(img_bytes).decode("utf-8")
 
-    # ১) Gemini Vision (gemini-helium সবার আগে)
+    # ১) Gemini Vision (ফাস্ট gemini-3-flash-preview সবার আগে)
     api_key = os.getenv("GEMINI_API_KEY")
     if api_key:
-        v_list = ["gemini-3-flash-preview", "gemini-helium", "gemini-4-hydrogen"] if step_name == "Vision-AI-Img" else GEMINI_MODELS[:5]
+        v_list = ["gemini-3-flash-preview", "gemini-helium", "gemini-4-hydrogen"]
         for v_model in v_list:
-            
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
             payload = {
                 "contents": {"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]},
@@ -397,7 +394,7 @@ def vision_pick_from_grid(grid_bytes, title, num_images):
         f"This grid shows {num_images} numbered stock photos (1 to {num_images}).\n"
         "Pick the SINGLE best photo that is clear, watermark-free, has no weird text, and visually matches the news topic.\n"
         "If NONE of the photos match the topic well, return best_index: 0.\n"
-        'Reply ONLY in JSON: {"best_index": 0, "reason": "short reason", "ai_prompt": "detailed English editorial photo prompt if 0"}'
+        'Reply ONLY in JSON: {"best_index": 0, "reason": "short reason", "ai_prompt": "detailed English editorial photo prompt without any text, letters, or close-up human hands"}'
     )
     res, prov = _run_vision_json("Vision-Grid", grid_bytes, prompt)
     if res:
@@ -406,7 +403,7 @@ def vision_pick_from_grid(grid_bytes, title, num_images):
         ai_p = res.get("ai_prompt", "")
         log_trace("Vision-Grid", prov, "✅ Picked" if idx > 0 else "⚠️ Rejected All", f"#{idx} {reason[:35]}")
         return idx, reason, ai_p
-    return 1, "Vision fallback", ""
+    return 1, "Vision Fallback", ""
 
 
 def vision_check_bytes(img_bytes, title):
@@ -414,8 +411,8 @@ def vision_check_bytes(img_bytes, title):
         return True, "No Img", ""
     prompt = (
         f"News Headline: {title}\n"
-        "Check if this AI-generated image looks realistic, clean, free of garbled text/watermarks, and visually matches the news.\n"
-        'Reply ONLY in JSON: {"pass": true/false, "reason": "short reason", "improved_prompt": "better detailed English prompt if false"}'
+        "Check if this AI-generated image looks realistic, clean, free of garbled text/watermarks/distorted hands, and visually matches the news topic.\n"
+        'Reply ONLY in JSON: {"pass": true/false, "reason": "short reason", "improved_prompt": "better detailed English prompt without any text, letters, or close-up hands"}'
     )
     res, prov = _run_vision_json("Vision-AI-Img", img_bytes, prompt)
     if res:
@@ -424,5 +421,5 @@ def vision_check_bytes(img_bytes, title):
         imp = res.get("improved_prompt", "")
         log_trace("Vision-AI-Img", prov, "✅ PASS" if passed else "⚠️ REJECT", reason[:40])
         return passed, reason, imp
-    return True, "Vision skipped", ""
+    return True, "Vision Skipped", ""
     
