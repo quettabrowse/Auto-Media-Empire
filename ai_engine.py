@@ -20,13 +20,13 @@ GEMINI_MODELS = [
 
 # Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন (NVIDIA 40 RPM + Groq + Z.ai + SambaNova + Mistral + OpenRouter)
 VISION_FALLBACK_CHAIN = [
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen4-35b-a3b"},
-    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "qwen/qwen3.5-27b"},
-    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.6v-flash", "json_mode": True},
-    {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gemma-4-31b-it"},
-    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest"},
-    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/free"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-nano-12b-v2-vl", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "qwen/qwen2.5-vl-72b-instruct", "json_mode": False},
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "meta-llama/llama-4-scout-17b-16e-instruct", "json_mode": False},
+    {"name": "zai", "url": "https://api.z.ai/api/paas/v4", "key_env": "ZAI_API_KEY", "model": "glm-4.6v-flash", "json_mode": False},
+    {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "Llama-3.2-11B-Vision-Instruct", "json_mode": False},
+    {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-small-latest", "json_mode": False},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "openrouter/auto", "json_mode": False},
 ]
 
 
@@ -127,6 +127,7 @@ def call_gemini(system_prompt, user_prompt, temperature=0.5, use_search=False, r
 
     return None, "All Gemini Failed"
 
+
 def tavily_search(query, max_results=4):
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
@@ -151,12 +152,12 @@ def tavily_search(query, max_results=4):
             for res in data.get("results", [])[:max_results]:
                 title = res.get("title", "")
                 content = res.get("content", "")[:500]
-                uri = res.get("url", "")
-                chunks.append(f"- {title} ({uri}): {content}")
+                url = res.get("url", "")
+                chunks.append(f"- {title} ({url}): {content}")
             out = "\n".join(chunks)
             if out:
                 log_trace("Tavily-Search", "Tavily", "✅ OK", f"{len(out)} chars")
-            return out
+                return out
         else:
             log_trace("Tavily-Search", "Tavily", "❌ FAIL", f"HTTP {r.status_code}")
     except Exception as e:
@@ -254,7 +255,6 @@ def call_openai_vision(item, prompt, b64_jpeg):
     }
     if item.get("json_mode"):
         payload["response_format"] = {"type": "json_object"}
-
     r = requests.post(f"{item['url'].rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=60)
     if r.status_code == 200:
         content = r.json()["choices"][0]["message"].get("content")
@@ -263,7 +263,8 @@ def call_openai_vision(item, prompt, b64_jpeg):
         raise Exception("Empty vision response")
     raise Exception(f"HTTP {r.status_code}")
 
-def call_cohere(system_prompt, user_prompt, temperature=0.4):
+
+def call_cohere(system_prompt, user_prompt, temperature=0.45):
     api_key = os.getenv("COHERE_API_KEY")
     if not api_key:
         raise Exception("No COHERE_API_KEY")
@@ -338,20 +339,29 @@ def run_chain(step_name, chain, system_prompt, user_prompt, temperature=0.5, req
     return None, "All Failed"
 
 
-def _run_vision_json(step_name, img_bytes, prompt):
-    b64 = base64.b64encode(img_bytes).decode("utf-8")
+def _run_vision_multi_json(step_name, img_bytes_list, prompt):
+    if not img_bytes_list:
+        return None, "No Images"
 
-    # ১) Gemini Vision (ফাস্ট gemini-3-flash-preview সবার আগে)
+    b64_list = [base64.b64encode(b).decode("utf-8") for b in img_bytes_list if b]
+    if not b64_list:
+        return None, "No Valid Images"
+
+    # ১) Gemini Vision (একাধিক ছবি বা গ্রিড এক মেসেজেই পাঠাবে)
     api_key = os.getenv("GEMINI_API_KEY")
     if api_key:
         v_list = ["gemini-3-flash-preview", "gemini-helium", "gemini-4-hydrogen"]
         for v_model in v_list:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{v_model}:generateContent?key={api_key}"
+            parts = [{"text": prompt}]
+            for b64 in b64_list:
+                parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64}})
+
             payload = {
-                "contents": {"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]},
+                "contents": [{"parts": parts}],
                 "generationConfig": {"responseMimeType": "application/json"},
             }
-            v_timeout = 60 if ("helium" in v_model or "hydrogen" in v_model) else 40
+            v_timeout = 70 if ("helium" in v_model or "hydrogen" in v_model) else 45
             for attempt in range(2):
                 try:
                     r = requests.post(url, json=payload, timeout=v_timeout)
@@ -372,12 +382,12 @@ def _run_vision_json(step_name, img_bytes, prompt):
                     log_trace(step_name, v_model, "❌ ERR", err)
                     break
 
-    # ২) Gemini ছাড়া ফ্রি Vision ব্যাকআপ চেইন
+    # ২) Gemini ব্যর্থ হলে ফ্রি Vision ব্যাকআপ চেইন (প্রথম ছবি/গ্রিড দিয়ে)
     for item in VISION_FALLBACK_CHAIN:
         if not os.getenv(item["key_env"], ""):
             continue
         try:
-            txt = call_openai_vision(item, prompt, b64)
+            txt = call_openai_vision(item, prompt, b64_list[0])
             res = extract_json(txt)
             if res:
                 return res, f"{item['name']}/{item['model']}"
@@ -388,24 +398,36 @@ def _run_vision_json(step_name, img_bytes, prompt):
     return None, "All Vision Failed"
 
 
-def vision_pick_from_grid(grid_bytes, title, num_images):
-    if not grid_bytes:
-        return 1, "No Grid", ""
+def vision_pick_hybrid(images_list, title, total_candidates, is_direct=False):
+    if not images_list:
+        return 1, "No Images", ""
+
+    mode_desc = (
+        f"You are given {total_candidates} separate full-quality photos numbered 1 to {total_candidates} in order."
+        if is_direct
+        else f"You are given {len(images_list)} numbered photo grids showing photos 1 to {total_candidates} (each photo has a red number badge)."
+    )
     prompt = (
         f"News Headline: {title}\n"
-        f"This grid shows {num_images} numbered stock photos (1 to {num_images}).\n"
-        "Pick the SINGLE best photo that is clear, watermark-free, has no weird text, and visually matches the news topic.\n"
-        "If NONE of the photos match the topic well, return best_index: 0.\n"
-        'Reply ONLY in JSON: {"best_index": 0, "reason": "short reason", "ai_prompt": "detailed English editorial photo prompt without any text, letters, or close-up human hands"}'
+        f"{mode_desc}\n"
+        "Pick the SINGLE best, sharpest, authentic photo that visually matches the exact subject/product/topic of the news.\n"
+        "Prefer real editorial/product photos over generic stock photos. Avoid watermarks or blurry text.\n"
+        "If NONE of the photos genuinely match the news topic, return best_index: 0.\n"
+        'Reply ONLY in JSON: {"best_index": 0, "reason": "short reason", "ai_prompt": "detailed English realistic editorial photo prompt if 0"}'
     )
-    res, prov = _run_vision_json("Vision-Grid", grid_bytes, prompt)
+    step_label = "Vision-Direct" if is_direct else "Vision-Hybrid-Grid"
+    res, prov = _run_vision_multi_json(step_label, images_list, prompt)
     if res:
         idx = int(res.get("best_index", 0))
         reason = res.get("reason", "")
         ai_p = res.get("ai_prompt", "")
-        log_trace("Vision-Grid", prov, "✅ Picked" if idx > 0 else "⚠️ Rejected All", f"#{idx} {reason[:35]}")
+        log_trace(step_label, prov, "✅ Picked" if idx > 0 else "⚠️ Rejected All", f"#{idx} ({reason[:38]})")
         return idx, reason, ai_p
-    return 1, "Vision Fallback", ""
+    return 1, "Vision fallback", ""
+
+
+def vision_pick_from_grid(grid_bytes, title, num_images):
+    return vision_pick_hybrid([grid_bytes], title, num_images, is_direct=False)
 
 
 def vision_check_bytes(img_bytes, title):
@@ -413,15 +435,17 @@ def vision_check_bytes(img_bytes, title):
         return True, "No Img", ""
     prompt = (
         f"News Headline: {title}\n"
-        "Check if this AI-generated image looks realistic, clean, free of garbled text/watermarks/distorted hands, and visually matches the news topic.\n"
-        'Reply ONLY in JSON: {"pass": true/false, "reason": "short reason", "improved_prompt": "better detailed English prompt without any text, letters, or close-up hands"}'
+        "Check if this AI-generated image looks realistic, clean, and factually matches the headline.\n"
+        "RULES:\n"
+        "- PASS if the photo looks natural and relevant. IGNORE tiny unreadable background screen text or minor background blur.\n"
+        "- REJECT ONLY if there is obvious garbled main text/misspelled brand name, distorted hands/faces, watermarks, or a major factual error (e.g., steering wheel in a steering-wheel-less car).\n"
+        'Reply ONLY in JSON: {"pass": true/false, "reason": "short reason", "improved_prompt": "better detailed English realistic photo prompt if false"}'
     )
-    res, prov = _run_vision_json("Vision-AI-Img", img_bytes, prompt)
+    res, prov = _run_vision_multi_json("Vision-AI-Img", [img_bytes], prompt)
     if res:
         passed = bool(res.get("pass", True))
         reason = res.get("reason", "")
         imp = res.get("improved_prompt", "")
-        log_trace("Vision-AI-Img", prov, "✅ PASS" if passed else "⚠️ REJECT", reason[:40])
+        log_trace("Vision-AI-Img", prov, "✅ PASS" if passed else "⚠️ REJECT", reason[:45])
         return passed, reason, imp
     return True, "Vision Skipped", ""
-    
