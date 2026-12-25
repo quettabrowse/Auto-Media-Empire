@@ -530,10 +530,13 @@ def fetch_nocopyright_music(mood_keyword="ambient technology"):
     try:
         params = {
             "q": mood_keyword,
+            "category": "music",
+            "source": "jamendo",
             "license_type": "commercial",
             "page_size": 8,
             "mature": "false",
         }
+        
         r = requests.get("https://api.openverse.org/v1/audio/", params=params, headers=WIKI_HEADERS, timeout=15)
         if r.status_code == 200:
             results = r.json().get("results", [])
@@ -582,7 +585,8 @@ def create_story_video_mp4(story_card_bytes, audio_bytes=None, output_path="/tmp
             cmd = [
                 "ffmpeg", "-y",
                 "-loop", "1", "-t", "15", "-i", img_path,
-                "-i", aud_path,
+                "-ss", "25", "-i", aud_path,
+                
                 "-vf", vf_filter,
                 "-af", "afade=t=in:st=0:d=1,afade=t=out:st=13.5:d=1.5,volume=0.8",
                 "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
