@@ -13,7 +13,7 @@ from ai_engine import (
     log_trace,
     gemini_live_search,
     tavily_search,
-    vision_pick_from_grid,
+    vision_pick_hybrid,
     vision_check_bytes,
 )
 from media_engine import (
@@ -21,36 +21,40 @@ from media_engine import (
     fetch_article_text,
     fetch_google_news_rss,
     fetch_nasa_candidates,
+    fetch_wikimedia_candidates,
+    fetch_openverse_candidates,
     fetch_pixabay_candidates,
     build_image_grid,
     generate_cloudflare_image,
     style_blog_image_16_9,
     create_social_news_card,
     create_story_news_card,
+    fetch_nocopyright_music,
+    create_story_video_mp4,
     upload_image_permanent,
 )
 
 HISTORY_FILE = "posted_history.json"
 SENSITIVE_WORDS = []
 
-# স্তর ১ -> স্তর ২ -> স্তর ৩: সর্বশেষ পাওয়ারফুল API চেইন (Gemini Helium + NVIDIA 40 RPM)
+# স্তর ১ -> স্তর ২ -> স্তর ৩ সর্বশেষ শক্তিশালী API চেইন (Gemini Neon/Helium + NVIDIA 40 RPM)
 WRITER_CHAIN = [
     {"name": "gemini"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "moonshotai/kimi-k3.1-pro", "json_mode": False},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
-    {"name": "gonka", "url": "https://hakyausfqsgbvgxxkluj.supabase.co/functions/v1/gonka", "key_env": "GONKA_API_KEY", "model": "zai-org/GLM-5.3-Flash"},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "moonshotai/kimi-k2.5-pro", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-v1-120b-a12b", "json_mode": False},
+    {"name": "gonka", "url": "https://hakyaufqsgbvgxxxluj.supabase.co/functions/v1/gonka", "key_env": "GONKA_API_KEY", "model": "zai-org/GLM-4.5-Flash", "json_mode": False},
     {"name": "mistral", "url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "model": "mistral-large-latest", "json_mode": True},
-    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
-    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "z-ai/glm-5.3:free"},
-    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "google/gemma-4-31b-it:free"},
-    {"name": "anyapi", "url": "https://api.anyapi.ai/v1", "key_env": "ANYAPI_API_KEY", "model": "google/gemini-3.6-flash"},
+    {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b", "json_mode": False},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "z-ai/glm-4.5-air:free", "json_mode": False},
+    {"name": "openrouter", "url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "model": "google/gemma-3-27b-it:free", "json_mode": False},
+    {"name": "anyapi", "url": "https://api.anyapi.ai/v1", "key_env": "ANYAPI_API_KEY", "model": "google/gemini-3.6-flash", "json_mode": False},
     {"name": "cloudflare"},
-    {"name": "meganova", "url": "https://api.meganova.ai/v1", "key_env": "MEGANOVA_API_KEY", "model": "meganova-ai/manta-flash-1.0"},
+    {"name": "meganova", "url": "https://api.meganova.ai/v1", "key_env": "MEGANOVA_API_KEY", "model": "meganova-ai/manta-flash-1.0", "json_mode": False},
 ]
 
 RESEARCH_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-v1-120b-a12b", "json_mode": False},
     {"name": "sambanova", "url": "https://api.sambanova.ai/v1", "key_env": "SAMBANOVA_API_KEY", "model": "gpt-oss-120b"},
     {"name": "cloudflare"},
     {"name": "cohere"},
@@ -58,7 +62,7 @@ RESEARCH_CHAIN = [
 
 DEEP_RESEARCH_CHAIN = [
     {"name": "cohere"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-v1-120b-a12b", "json_mode": False},
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "gemini"},
 ]
@@ -67,14 +71,14 @@ FACT_CHECK_CHAIN = [
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "cohere"},
     {"name": "gemini"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-v1-120b-a12b", "json_mode": False},
     {"name": "cloudflare"},
 ]
 
 SOLVER_JUDGE_CHAIN = [
     {"name": "cohere"},
     {"name": "gemini"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-v1-120b-a12b", "json_mode": False},
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
 ]
 
@@ -82,55 +86,55 @@ BENGALI_CHECK_CHAIN = [
     {"name": "cohere"},
     {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
     {"name": "gemini"},
-    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
+    {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-v1-120b-a12b", "json_mode": False},
 ]
-
 
 ARTICLE_STYLES = [
     {
         "name": "Storytelling Explainer",
         "best_for": "মহাকাশ, বিজ্ঞান, গবেষণা বা নতুন কোনো আবিষ্কার",
         "guide": (
-            "স্টাইল ১ (গল্পের মতো সহজ ব্যাখ্যা): কোনো নীল ফ্যাক্ট-বক্স বা বুলেট পয়েন্ট ব্যবহার করবে না। "
-            "যেন একজন অভিজ্ঞ বন্ধু গল্প বা নিবন্ধ বলার মতো কঠিন বিষয়কে একদম জলের মতো সহজ ভাষায় বুঝিয়ে দিচ্ছেন। "
-            "শুধু ঝরঝরে ছোট প্যারাগ্রাফ, ২-৩টি সহজ সাব-হেডিং এবং সোর্সে থাকলে ১টি মাত্র দারুণ কোটেশন দেবে।"
+            "স্টাইল ১ (গল্পের মতো সহজ ব্যাখ্যা): কোনো নীল সামারি-বক্স বা বুলেট পয়েন্ট ব্যবহার করবে না। "
+            "যেন একজন অভিজ্ঞ বন্ধু গল্পের ছলে কঠিন বিষয়কে একদম জলের মতো সহজ ভাষায় বুঝিয়ে দিচ্ছেন। "
+            "শুধু ঝরঝরে ছোট প্যারাগ্রাফ, ২-৩টি সহজ সাব-হেডিং এবং শেষে থাকলে ১টি দারুণ কোটেশন দেবে।"
         ),
     },
     {
         "name": "Q&A Explainer",
-        "best_for": "নতুন AI টুল, অ্যাপ, ফিচার বা জটিল টেকনোলজি",
+        "best_for": "নতুন AI টুল, অ্যাপ, ফিচার বা কঠিন টেকনোলজি",
         "guide": (
-            "স্টাইল ২ (সহজ প্রশ্ন ও সোজা উত্তর): কোনো নীল ফ্যাক্ট-বক্স বা কোটেশন বক্স দেবে না। "
-            "সাধারণ মানুষের মনে যে ৩-৪টি আসল প্রশ্ন জাগে (যেমন: 'আসলে কী ঘটেছে?', 'এটি কীভাবে কাজ করে?', 'আমাদের ওপর এর প্রভাব কী?'), "
+            "স্টাইল ২ (সহজ প্রশ্ন ও সোজা উত্তর): কোনো নীল সামারি-বক্স বা কোটেশন বক্স দেবে না। "
+            "সাধারণ মানুষের মনে যে ৩-৪টি দারুণ প্রশ্ন জাগে (যেমন: 'আসলে কী ঘটেছে?', 'এটি কীভাবে কাজ করে?', 'আমাদের ওপর এর প্রভাব কী?'), "
             "সেগুলোকেই সাব-হেডিং বানিয়ে একদম সহজ ও স্পষ্ট উত্তর লিখবে।"
         ),
     },
     {
         "name": "Data & Fact Brief",
-        "best_for": "বড় রিপোর্ট, সমীক্ষা, জরিমানা, বাজেট বা সংখ্যার খবর",
+        "best_for": "বড় রিপোর্ট, সমীক্ষা, জরিপ, ফান্ডিং ও সংখ্যার খবর",
         "guide": (
-            "স্টাইল ৩ (তথ্য ও পরিসংখ্যান): প্রথমে ২ প্যারায় আসল খবর বলো, তারপর ১টি নীল ফ্যাক্ট-বক্স "
+            "স্টাইল ৩ (তথ্য ও পরিসংখ্যান): প্রথমে ১ প্যারায় আসল খবর বলে, তারপর ১টি নীল সামারি-বক্স "
             "(<div style='background:#f0f7ff; border-left:4px solid #0f4c81; padding:14px 16px; border-radius:6px; margin:20px 0;'>...</div>) "
-            "দিয়ে ৩-৪টি মূল পরিসংখ্যান বুলেট পয়েন্টে দেখাও। এরপর সহজ ভাষায় বিস্তারিত ব্যাখ্যা করবে।"
+            "দিয়ে ২-৩টি মূল পরিসংখ্যান বুলেট পয়েন্টে দেখাও। এরপর সহজ ভাষায় বিস্তারিত ব্যাখ্যা করবে।"
         ),
-    },   
+    },
     {
         "name": "Impact & Reality Check",
         "best_for": "আইন, নিরাপত্তা, চাকরি, স্বাস্থ্য, পড়াশোনা বা সাধারণ মানুষের ওপর প্রভাব",
         "guide": (
-            "স্টাইল ৪ (ভালো-মন্দ ও বাস্তব বিশ্লেষণ): কোনো নীল ফ্যাক্ট-বক্স দেবে না। "
-            "এই নতুন প্রযুক্তি বা ঘটনার ভালো দিক, বাস্তব ঝুঁকি ও চ্যালেঞ্জ কী—তা সহজ ও প্রাসঙ্গিক উদাহরণসহ সাব-হেডিং দিয়ে স্বাভাবিকভাবে ব্যাখ্যা করবে।"
+            "স্টাইল ৪ (ভালো-মন্দ ও বাস্তব বিশ্লেষণ): কোনো নীল সামারি-বক্স দেবে না। "
+            "এই নতুন প্রযুক্তি বা ঘোষণা ভালো দিক, বাস্তব ঝুঁকি ও চ্যালেঞ্জ কী—তা সহজ ও প্রাসঙ্গিক উদাহরণসহ সাব-হেডিং দিয়ে স্বাভাবিক প্যারাগ্রাফে ব্যাখ্যা করবে।"
         ),
     },
     {
         "name": "Clean & Crisp News",
-        "best_for": "প্রতিদিনের ছোট, দ্রুত বা ব্রেকিং টেক-নিউজ",
+        "best_for": "অফিশিয়াল লঞ্চ, দ্রুত বা ব্রেকিং টেক-নিউজ",
         "guide": (
-            "স্টাইল ৫ (সোজাসাপ্টা ও ঝকঝকে ব্রেকিং রিপোর্ট): কোনো ফ্যাক্ট-বক্স, কোটেশন বক্স বা বুলেট লিস্ট ছাড়াই "
+            "স্টাইল ৫ (সরাসরি ও ঝকঝকে ব্রেকিং রিপোর্ট): কোনো সামারি-বক্স, কোটেশন বক্স বা বুলেট লিস্ট ছাড়াই। "
             "প্রথম লাইনেই মূল চমক দিয়ে শুরু করবে এবং ২-৩টি পরিষ্কার সাব-হেডিং ও ছোট ছোট প্যারাগ্রাফে একদম প্রফেশনাল খবরের কাগজের মতো লিখবে।"
         ),
     },
-]    
+]
+
 
 def get_india_datetime():
     ist = timezone(timedelta(hours=5, minutes=30))
@@ -141,13 +145,13 @@ def clean_bengali_title(title):
     if not title:
         return ""
     title = re.sub(
-        r"\s*[-–—|:]\s*(?:দ্য হিন্দু|The Hindu|TechCrunch|Verge|Wired|ScienceDaily|MIT|Reuters|AP)[^-–—|]*$",
+        r"\s*[—–\-|:]\s*(?:দ্য হিন্দু|The Hindu|TechCrunch|Verge|Wired|ScienceDaily|MIT|Reuters|AP)[—–\-|]*$",
         "",
         title,
         flags=re.I,
     )
     title = re.sub(
-        r"\s*\([^(]*(?:দ্য হিন্দু|The Hindu|TechCrunch|Verge|Wired)[^)]*\)\s*$",
+        r"\s*\([^)]*(?:দ্য হিন্দু|The Hindu|TechCrunch|Verge|Wired)[^)]*\)\s*$",
         "",
         title,
         flags=re.I,
@@ -193,14 +197,14 @@ def choose_best_style_ai(title, content_preview, history, custom_instructions=""
     if custom_instructions:
         style = {
             "name": "Custom (Editor Override)",
-            "guide": f"সম্পাদক বিশেষ ফরম্যাট/লেআউট নির্দেশনা দিয়েছেন, তার নিচে হুবহু তাই অনুসরণ করবে: {custom_instructions}",
+            "guide": f"সম্পাদক বিশেষ ফরম্যাট/লেআউট নির্দেশনা দিয়েছেন, তার নিচে প্রদত্ত শর্ত অনুসরণ করবে: {custom_instructions}",
         }
         log_trace("Style-Engine", "Editor Custom", "🎨 Override")
         return style
 
     last_styles = [h.get("style") for h in history if h.get("style")][-2:]
     allowed = [s for s in ARTICLE_STYLES if s["name"] not in last_styles] or list(ARTICLE_STYLES)
-    opts = "\n".join(f"{i+1}. {s['name']} — সেরা: {s['best_for']}" for i, s in enumerate(allowed))
+    opts = "\n".join(f"{i+1}. {s['name']} - সেরা: {s['best_for']}" for i, s in enumerate(allowed))
     sys_p = (
         "You are an expert Bengali magazine editor. "
         "Choose the SINGLE best article structure/style for the news story so complex facts become crystal clear to readers. "
@@ -223,60 +227,61 @@ def build_writer_sys(current_ist, chosen_style, custom_title="", custom_instruct
     override_block = ""
     if custom_title or custom_instructions:
         override_block = f"""
-🚨 সম্পাদকের সর্বোচ্চ নির্দেশ (SUPREME OVERRIDE — সবকিছুর ওপরে এটাই প্রাধান্য):
-- নিচের যেকোনো ডিফল্ট নিয়মের (স্টাইল, HTML বক্স, দৈর্ঘ্য, টোন, টেমপ্লেট, বা শিরোনামের ফর্মুলা) সাথে সম্পাদকের নির্দেশনার কোনো বিরোধ হলে, ডিফল্ট নিয়ম বাদ দিয়ে **১০০% সম্পাদকের নির্দেশনাই পালন করবে**।
-{f"- সম্পাদকের নির্দিষ্ট শিরোনাম (হুবহু এটাই রাখবে): {custom_title}" if custom_title else ""}
+🚨 সম্পাদকের সর্বোচ্চ নির্দেশ (SUPREME OVERRIDE - সবকিছুর ওপরে এটিই প্রাধান্য):
+- নিচের যেকোনো ডিফল্ট নিয়মের (স্টাইল, দৈর্ঘ্য, বক্স, লিস্ট, টোন, ফরম্যাট) সাথে সম্পাদকের নির্দেশনার কোনো বিরোধ হলে, ডিফল্ট নিয়ম বাদ দিয়ে সম্পাদকের নির্দেশনাই মানবে।
+{f"- সম্পাদকের নির্দিষ্ট শিরোনাম (হুবহু এটিই রাখবে): {custom_title}" if custom_title else ""}
 {f"- সম্পাদকের বিশেষ নির্দেশনা: {custom_instructions}" if custom_instructions else ""}
 """
 
     return f"""তুমি একজন অভিজ্ঞ, এক-নম্বর ভারতীয় বাঙালি বিজ্ঞান ও প্রযুক্তি সাংবাদিক।
 বর্তমান তারিখ ও সময় (ভারতীয় সময়): {current_ist}
 {override_block}
-তোমার লেখার মূল উদ্দেশ্য: জটিল ও গভীর বিজ্ঞান বা প্রযুক্তির খবরকে একদম জলের মতো সহজ ভারতীয় বাংলায় মানুষকে বোঝানো—যেন পড়লে মনে হয় কোনো মানুষ নিজের অভিজ্ঞতা থেকে সহজ করে বুঝিয়ে বলছেন, বিন্দুমাত্র AI-এর ছোঁয়া না থাকে।
-- লেখা শুরু করার আগে নিচের সব রিসার্চ নোট ভালো করে পড়ে পুরো বিষয়টা নিজে পরিষ্কারভাবে বুঝে নাও, তারপর একদম গুছিয়ে ও সহজ বাংলায় লেখো।
+তোমার লেখার মূল উদ্দেশ্য: জটিল ও গভীর বিজ্ঞান বা প্রযুক্তির খবরকে একদম জলের মতো সহজ ভারতীয় বাংলায় মানুষের বোধগম্য করে তোলা।
+- লেখা শুরু করার আগে বিষয়টি খুব নিখুঁত করে ভাবো এবং পরে পুরো বিষয়টি নিজে পরিষ্কারভাবে বুঝে নাও, তারপর একদম গুছিয়ে ও সহজ ভাষায় লেখো।
 
 আজকের লেখার স্টাইল:
 {chosen_style['guide']}
 
-শিরোনাম (Title) লেখার কড়া সাইকোলজিক্যাল ফর্মুলা (যদি সম্পাদক আলাদা শিরোনাম না দেন):
-- মূল ইংরেজি RSS শিরোনাম হুবহু অনুবাদ না করে পুরো খবরটা বুঝে একদম নতুন, রোমাঞ্চকর ও চমকে দেওয়া বাংলা শিরোনাম বানাও।
-- পাঠকের মনের সাথে খেলো (Curiosity Hook): এমন কৌতূহল বা প্রশ্ন তৈরি করো যেন মানুষ স্ক্রল থামিয়ে ক্লিক করতে বাধ্য হয়।
-- ১০০% পরিষ্কার লজিক: শিরোনামের দুটি অংশের মধ্যে যেন একদম স্পষ্ট সম্পর্ক থাকে—না পড়েও ১ সেকেন্ডে পুরো বিষয়টা বোঝা যায়।
-- দৈর্ঘ্য ৮ থেকে ১৪ শব্দের মধ্যে, সহজ রোজকার ভারতীয় বাংলা। কোনো কঠিন বাগধারা ("পোয়াবারো", "অরণ্যে রোদন") বা মিথ্যা ক্লিকবেট নিষিদ্ধ।
+শিরোনাম (Title) লেখার কড়া ও অবিশ্বাস্য ফর্মুলা (যদি সম্পাদক আলাদা শিরোনাম না দেন):
+- মূল ইংরেজি RSS শিরোনাম হুবহু অনুবাদ না করে পুরো খবরটি বুঝে একদম নতুন, কৌতূহলকর ও চোখে পড়ার মতো বাংলা শিরোনাম বানাও।
+- পাঠকের মনে কৌতূহল (Curiosity Hook) তৈরি করো যেন মানুষ ড্রপ না করে ক্লিক করতে বাধ্য হয়।
+- ১০০% পরিষ্কার অর্থ: শিরোনামের দুটি অংশের মধ্যে যেন একদম স্পষ্ট সম্পর্ক থাকে—না পড়েই ১ সেকেন্ডে পুরো বিষয়টা বোঝা যায়।
+- দৈর্ঘ্য ৮ থেকে ১৪ শব্দের মধ্যে, সহজ রোজকার ভারতীয় বাংলা। কোনো কঠিন বাংলা ('গবেষণাগার', 'অতল জলে') বা মিডিয়া ব্র্যান্ডের নাম লিখবে না।
 
 মূল নিয়মাবলি (সম্পাদকের নির্দেশনা না থাকলে এগুলো মানবে):
-১. সত্যতা, সময় ও ভারতীয় প্রেক্ষাপট:
-   - কেবল Verified Facts থেকেই সব তথ্য লিখবে। কোনো মিথ্যা সংখ্যা বানিয়ে লিখবে না।
-   - আজকের তারিখ ({current_ist}) মাথায় রেখো—এর আগের কোনো সালের রিপোর্ট বা সমীক্ষা থাকলে কখনোই 'চলতি সাল' লিখবে না (লিখবে '২০২৫ সালে' বা 'গত বছর')।
-   - মুদ্রার হিসাব বোঝাতে হলে অবশ্যই **ভারতীয় মুদ্রা (টাকা বা রুপি)** ব্যবহার করবে—কখনোই 'বাংলাদেশি মুদ্রা' লিখবে না।
-   - শুধুমাত্র যে খবরের সাথে ভারতের সরাসরি সম্পর্ক আছে, সেখানেই ভারতের কথা স্বাভাবিকভাবে লেখো; সব পোস্টের শেষে জোর করে 'ভারতের ওপর প্রভাব' বলে আলাদা হেডিং দেবে না।
+১. সত্যতা, সাল ও ভারতীয় প্রেক্ষাপট:
+   - কেবল Verified Facts থেকেই সব তথ্য লিখবে। কোনো মিথ্যা তথ্য বানিয়ে লিখবে না।
+   - আজকের তারিখ ({current_ist}) মাথায় রাখো—এর আগের কোনো সালের রিপোর্ট বা সমীক্ষা থাকলে কখনোই 'চলতি সাল' লিখবে না।
+   - মুদ্রার হিসাব দেওয়ার সময় অবশ্যই ভারতীয় মুদ্রা (টাকা বা রুপি) ব্যবহার করবে—কখনোই 'বাংলাদেশি মুদ্রা' লিখবে না।
+   - শুধুমাত্র যে খবরের সাথে ভারতের সরাসরি সম্পর্ক আছে, সেখানেই ভারতের কথা স্বাভাবিকভাবে লেখো।
 ২. ১০০% মানুষের মতো লেখার নিয়ম (AI-ছোঁয়া নিষিদ্ধ):
-   - নিষিদ্ধ শব্দ/বাক্য: "বদলে যাওয়া", "নতুন দিগন্ত খুলে দিয়েছে", "বর্তমান যুগে", "ভবিষ্যতে বলা যায়", "উল্লেখ্য যে", "বৈপ্লবিক পরিবর্তন", "অভূতপূর্ব সাফল্য", "পোয়াবারো"—এগুলো লিখবে না।
-   - প্রথম লাইনে কোনো ভূমিকা বা দর্শন নয়—সরাসরি আসল খবর ও চমক দিয়ে শুরু করবে (প্রথম ২ লাইনই গুগলের Meta Description)।
-   - বাক্যের ছন্দে বৈচিত্র্য রাখবে: লম্বা বাক্যের সাথে মাঝে ১-২ লাইনের ছোট বাক্য ব্যবহার করবে।
-   - কঠিন কোনো ইংরেজি টেকনিক্যাল শব্দ এলে 'বাংলা (English)' ফরম্যাটে লিখে পাশে রোজকার জীবনের উদাহরণ অবশ্যই দেবে—তবে সেই উদাহরণ যেন ১০০% সঠিক, প্রাসঙ্গিক ও আসল প্রযুক্তির সাথে পুরোপুরি মেলে; কখনোই বানানো, ভুল বা বেকার উদাহরণ দেবে না।  
-   - কোনো কোটেশন (Quote) থাকলে তা সরাসরি ঝরঝরে বাংলায় অনুবাদ করে দেবে।
-   - লেখার শেষে 'উপসংহার' দিয়ে শেষ করবে না; খবর যেভাবে শেষ, লেখাও সেভাবেই স্বাভাবিকভাবে শেষ হবে।
+   - নিষিদ্ধ শব্দ/বাক্য: "ভবিষ্যতের নতুন দিগন্ত", "নতুন যুগের সূচনা", "বৈপ্লবিক পরিবর্তন", "অভূতপূর্ব সাফল্য", "পরিশেষে বলা যায়"।
+   - প্রথম লাইনেই কোনো ভূমিকা না দিয়ে সরাসরি মূল খবর ও চমক দিয়ে শুরু করবে (এতে গুগলের Search Description আরও দারুণ হবে)।
+   - বাংলায় ছন্দ বৈচিত্র্য রাখবে: বড় বাক্যের সাথে সাথে ১-২ লাইনের ছোট বাক্য ব্যবহার করবে।
+   - কঠিন কোনো ইংরেজি টেকনিক্যাল শব্দ এলে 'বাংলা (English)' ফরম্যাটে লিখে পাশে রোজকার জীবনের উদাহরণ দিয়ে সহজ করে বুঝিয়ে দেবে।
+   - লেখার শেষে 'উপসংহার' দিয়ে শেষ করবে না; খবর যেখানে শেষ, লেখাও সেখানেই স্বাভাবিকভাবে শেষ হবে।
 ৩. লেখার দৈর্ঘ্য ও HTML ডিজাইন:
-   - লেখাটি বিস্তারিত (৬০০ থেকে ৮৫০+ শব্দ) এবং ছোট ছোট প্যারাগ্রাফে ভাগ করা হবে।
-   - HTML-এর ভেতর সবসময় সিঙ্গল কোটেশন (') ব্যবহার করবে, কখনোই ডবল কোটেশন (") নয়।
-   - সাব-হেডিং: <h2 style='color:#0f4c81; border-bottom:2px solid #e6eef5; padding-bottom:5px; margin-top:24px; font-size:21px;'>...</h2>
-   - কোটেশন (যদি স্টাইলে থাকে): <blockquote style='border-left:4px solid #0f4c81; padding:10px 16px; background:#f8fafc; margin:18px 0; font-style:italic; font-size:15.5px; line-height:1.65;'>...</blockquote>
-   - শেষে পাঠকদের মতামত নেওয়ার বক্স (যদি সম্পাদক বারণ না করেন):
-     <div style='background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:22px; color:#334155;'><strong>আপনার কী মনে হয়?</strong> ... (১টি সহজ প্রশ্ন)</div>
+   - লেখাটি বিস্তারিত (৬০০ থেকে ৮৫০ শব্দ) এবং ছোট ছোট প্যারাগ্রাফে ভাগ করা হবে।
+   - HTML-এর ভেতর সবসময় সিঙ্গেল কোটেশন (') ব্যবহার করবে, কখনোই ডাবল কোটেশন (") নয়।
+   - সাব-হেডিং: <h2 style='color:#0f4c81; border-bottom:2px solid #e0eef5; padding-bottom:5px; margin-top:24px; font-size:20px;'>...</h2>
+   - কোটেশন (যদি স্টাইলে থাকে): <blockquote style='border-left:4px solid #0f4c81; padding:10px 16px; background:#f8fafc; font-style:italic; margin:18px 0;'>...</blockquote>
+   - শেষে পাঠকের মতামত নেওয়ার বক্স: <div style='background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:22px;'>...</div>
    - কখনোই <h1> ট্যাগ দেবে না।
-৪. সরাসরি নিচের হুবহু বৈধ JSON ফরম্যাটে উত্তর দাও:
+৪. সরাসরি নিচের হুবহু বৈধ JSON ফরম্যাটেই উত্তর দাও:
 {{
-  "title": "সহজ, কৌতূহল-জাগানো ও ক্লিকেবল ভারতীয় বাংলা শিরোনাম (সোর্সের নাম ও কঠিন বাগধারা ছাড়া)",
-  "category": "যেকোনো একটি বেছে নাও: 'AI নিউজ', 'মহাকাশ ও বিজ্ঞান', 'সাইবার নিরাপত্তা', 'টেকনোলজি'",
+  "title": "সহজ, কৌতূহল-জাগানো ও ক্লিকেবল ভারতীয় বাংলা শিরোনাম",
+  "seo_slug": "3-to-5-short-english-words-with-hyphens-for-url-permalink",
+  "search_description": "১৩০ থেকে ১৫৫ অক্ষরের মধ্যে নিখুঁত ও ক্লিকেবল বাংলা SEO Search Description",
+  "category": "যেকোনো একটি বেছে নাও: 'AI নিউজ', 'মহাকাশ ও বিজ্ঞান', 'ভারতের বিশ্বজয়', 'টেকনোলজি'",
   "image_alt": "ছবির জন্য SEO-বান্ধব দারুণ বাংলা বর্ণনা (৬-১২ শব্দ)",
-  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (সব HTML অ্যাট্রিবিউটে সিঙ্গল কোটেশন ' ব্যবহার করে)",
-  "fb_caption": "ফেসবুক ও ইনস্টাগ্রামের জন্য আকর্ষণীয় বাংলা ক্যাপশন: শুরুতে ১ লাইনের চমক, এরপর ৩টি ছোট বুলেট পয়েন্টে মূল খবর, শেষে পাঠকদের জন্য ১টি সহজ প্রশ্ন এবং ৪-৫টি প্রাসঙ্গিক হ্যাশট্যাগ (#TheDailyInsight সহ)",
-  "image_keyword": "2 to 3 visual English words for stock photo search (avoid brand or model names)",
-  "ai_image_prompt": "Detailed realistic editorial photo description in English without any text, letters, numbers, logos, nameplates, close-up of human hands, or text on screens/backgrounds",
+  "image_caption": "ছবির নিচে দেখানোর জন্য ১ লাইনের ছোট বাংলা ক্যাপশন",
+  "html_content": "সম্পূর্ণ HTML বাংলা প্রতিবেদন (সব HTML অ্যাট্রিবিউটে সিঙ্গেল কোটেশন ' ব্যবহার করে)",
+  "fb_caption": "ফেসবুক ও ইনস্টাগ্রামের জন্য আকর্ষণীয় বাংলা ক্যাপশন: প্রথমে ১ লাইনের চমক, এরপর ৩টি ছোট বুলেট পয়েন্টে মূল খবর, শেষে পাঠকের মতামত চেয়ে প্রশ্ন",
+  "image_keyword": "2 to 4 exact English keywords for real photo search (include exact product/brand name like Tesla Cybercab or ISRO rocket)",
+  "ai_image_prompt": "Detailed realistic 35mm editorial photo description in English without any text, letters, numbers, or logos",
+  "music_mood": "2 to 3 English words for no-copyright background music mood (e.g. ambient technology, space cinematic, upbeat modern)",
   "tags": ["AI নিউজ"]
 }}"""
-
 
 def human_polish_editor(article, custom_title="", custom_instructions=""):
     override_note = ""
@@ -285,17 +290,17 @@ def human_polish_editor(article, custom_title="", custom_instructions=""):
             "সর্বোচ্চ নিয়ম: সম্পাদকের নির্দেশনা/শিরোনাম কোনোভাবেই বদলাবে না বা মুছবে না!\n"
             f"নির্দিষ্ট শিরোনাম: {custom_title}\nবিশেষ নির্দেশনা: {custom_instructions}\n"
         )
-    polish_sys = f"""তুমি একজন অভিজ্ঞ ভারতীয় বাঙালি চিফ এডিটর। নিচের বাংলা আর্টিকেলটি পড়ে এর ভাষা আরও সহজ, স্বাভাবিক ও মানুষের মতো করে দাও।
-{override_note}- কোনো আসল তথ্য, সংখ্যা, তারিখ, নাম বা HTML ডিজাইন বদলাবে না।
-- শিরোনাম বা লেখায় কোনো কঠিন বাগধারা ("পোয়াবারো" ইত্যাদি) বা AI-এর মতো খটমট শব্দ থাকলে তা মুছে সবার চেনা সহজ ভারতীয় বাংলা করে দাও।
+    polish_sys = f"""তুমি একজন অভিজ্ঞ ভারতীয় বাঙালি চিফ এডিটর। নিচের বাংলা আর্টিকেলটি পড়ে এর ভাষা আরও সহজ, স্বাভাবিক ও মানুষের মতো করো।
+{override_note}- কোনো আসল তথ্য, সংখ্যা, তারিখ, নাম, seo_slug, search_description বা HTML ডিজাইন বদলাবে না।
+- শিরোনাম বা লেখায় কোনো কঠিন বঙ্গানুবাদ বা AI-এর মতো রোবটিক শব্দ থাকলে তা মুছে সবার চেনা সহজ ভারতীয় বাংলা করে দাও।
 - কোথাও 'বাংলাদেশি মুদ্রা' থাকলে তা ভারতীয় মুদ্রা করে দাও এবং কোনো কোটেশন ইংরেজিতে থাকলে বাংলায় অনুবাদ করে দাও।
-- HTML অ্যাট্রিবিউটে সবসময় সিঙ্গল কোটেশন ' রাখবে।
+- HTML অ্যাট্রিবিউটে সবসময় সিঙ্গেল কোটেশন ' রাখবে।
 সরাসরি আগের মতোই হুবহু বৈধ JSON ফরম্যাটেই উত্তর দাও।"""
     raw, _ = run_chain(
         "Human-Polish",
         [
             {"name": "gemini"},
-            {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "json_mode": False},
+            {"name": "nvidia", "url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "model": "nvidia/nemotron-3.5-super-v1-120b-a12b", "json_mode": False},
             {"name": "groq", "url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-120b"},
         ],
         polish_sys,
@@ -308,6 +313,7 @@ def human_polish_editor(article, custom_title="", custom_instructions=""):
     if polished and "title" in polished and "html_content" in polished:
         return polished
     return article
+
 
 def load_history():
     if os.path.exists(HISTORY_FILE):
@@ -335,26 +341,26 @@ def build_related_posts_html(history, current_category="", current_tags=None):
         for h in valid:
             if h not in picked:
                 picked.append(h)
-            if len(picked) == 2:
-                break
-
+                if len(picked) == 2:
+                    break
     lis = "".join(
-        f"<li style='margin-bottom:6px;'><a href='{h['blog_url']}' style='color:#0f4c81; text-decoration:none; font-weight:600;'>{h['bn_title']}</a></li>"
+        f"<li style='margin-bottom:6px;'><a href='{h['blog_url']}' style='color:#0f4c81; text-decoration:none; font-weight:600;'>{html.escape(h['bn_title'])}</a></li>"
         for h in picked
     )
     return (
-        f"<div style='background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:20px;'>"
-        f"<strong style='color:#0f4c81; font-size:15px;'>আরও পড়ুন:</strong>"
+        "<div style='background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-top:20px;'>"
+        "<strong style='color:#0f4c81; font-size:15px;'>আরও পড়ুন:</strong>"
         f"<ul style='margin:8px 0 0 18px; padding:0;'>{lis}</ul>"
-        f"</div>\n"
+        "</div>\n"
     )
 
 
-def build_json_ld_schema(title, img_url, current_ist):
+def build_json_ld_schema(title, img_url, current_ist, description=""):
     schema = {
         "@context": "https://schema.org",
         "@type": "NewsArticle",
         "headline": title,
+        "description": description or title,
         "image": [img_url] if img_url else [],
         "datePublished": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "author": {"@type": "Organization", "name": "The Daily Insight"},
@@ -363,7 +369,15 @@ def build_json_ld_schema(title, img_url, current_ist):
     return f"<script type='application/ld+json'>{json.dumps(schema, ensure_ascii=False)}</script>\n"
 
 
-def publish_to_blogger(title, html_content, tags, is_draft=False):
+def clean_seo_slug(slug_raw):
+    if not slug_raw:
+        return ""
+    slug = re.sub(r"[^a-zA-Z0-9\s\-]", "", str(slug_raw)).strip().lower()
+    words = [w for w in re.split(r"[\s\-]+", slug) if w][:6]
+    return " ".join(words)
+
+
+def publish_to_blogger(title, html_content, tags, is_draft=False, seo_slug=""):
     token_res = requests.post(
         "https://oauth2.googleapis.com/token",
         data={
@@ -381,14 +395,66 @@ def publish_to_blogger(title, html_content, tags, is_draft=False):
     blog_id = os.getenv("BLOGGER_BLOG_ID")
     url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/?isDraft={'true' if is_draft else 'false'}"
     headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}
-    payload = {"kind": "blogger#post", "title": title, "content": html_content, "labels": tags[:4]}
+
+    # ২-স্টেপ Custom Permalink ট্রিক (আগে ইংরেজি Slug দিয়ে পাবলিশ, ১ সেকেন্ড পর বাংলা শিরোনাম PATCH)
+    clean_slug = clean_seo_slug(seo_slug)
+    use_slug_trick = bool(clean_slug) and not is_draft
+    initial_title = clean_slug if use_slug_trick else title
+
+    payload = {"kind": "blogger#post", "title": initial_title, "content": html_content, "labels": tags[:4]}
     r = requests.post(url, headers=headers, json=payload, timeout=30)
     if r.status_code in (200, 201):
-        return r.json().get("url", "Draft Saved (Blogger Dashboard)")
+        post_data = r.json()
+        post_id = post_data.get("id")
+        post_url = post_data.get("url", "Draft Saved (Blogger Dashboard)")
+
+        if use_slug_trick and post_id:
+            time.sleep(1.5)
+            patch_url = f"https://www.googleapis.com/blogger/v3/blogs/{blog_id}/posts/{post_id}"
+            pr = requests.patch(patch_url, headers=headers, json={"title": title}, timeout=25)
+            if pr.status_code == 200:
+                log_trace("Blogger-SEO", "Custom-Permalink", "✅ OK", clean_slug.replace(" ", "-"))
+            else:
+                log_trace("Blogger-SEO", "Title-Patch", "⚠️ Warn", f"HTTP {pr.status_code}")
+
+        return post_url
     raise Exception(f"Blogger HTTP {r.status_code}: {r.text[:120]}")
 
 
-def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link):
+def _upload_fb_video_story(page_id, token, video_path):
+    try:
+        file_size = os.path.getsize(video_path)
+        s_res = requests.post(
+            f"https://graph.facebook.com/v21.0/{page_id}/video_stories",
+            data={"upload_phase": "start", "access_token": token},
+            timeout=25,
+        ).json()
+        video_id = s_res.get("video_id")
+        upload_url = s_res.get("upload_url")
+        if not video_id or not upload_url:
+            return False
+
+        with open(video_path, "rb") as vf:
+            u_res = requests.post(
+                upload_url,
+                headers={"Authorization": f"OAuth {token}", "offset": "0", "file_size": str(file_size)},
+                data=vf.read(),
+                timeout=60,
+            )
+        if u_res.status_code not in (200, 201):
+            return False
+
+        f_res = requests.post(
+            f"https://graph.facebook.com/v21.0/{page_id}/video_stories",
+            data={"upload_phase": "finish", "video_id": video_id, "access_token": token},
+            timeout=30,
+        ).json()
+        return bool(f_res.get("success") or f_res.get("post_id"))
+    except Exception:
+        return False
+
+
+def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link, story_video_path=None):
     page_id = os.getenv("FB_PAGE_ID")
     token = os.getenv("FB_PAGE_ACCESS_TOKEN")
     if not page_id or not token or not feed_img_url:
@@ -415,6 +481,13 @@ def publish_to_facebook(feed_img_url, story_img_url, caption, blog_link):
             comment_note = "Comment Warn"
 
     story_note = "Story OK"
+    if story_video_path and os.path.exists(story_video_path):
+        if _upload_fb_video_story(page_id, token, story_video_path):
+            story_note = "Video-Story OK"
+            log_trace("Facebook-Story", "Video-MP4+Music", "✅ OK")
+            return f"Success ({post_id} | {comment_note} | {story_note})"
+        log_trace("Facebook-Story", "Video-MP4", "⚠️ Fallback", "Using Photo Story")
+
     st_url = story_img_url or feed_img_url
     try:
         up = requests.post(
@@ -521,36 +594,36 @@ def run_checkers(source_facts, article, current_ist, custom_instructions=""):
     fact_sys = (
         f"Today's exact date in India is {current_ist}.\n"
         "You understand both Bengali and English fluently. Compare the Bengali Article directly against the English Source Facts.\n"
-        "NOTE: Accurate currency conversions to Indian Rupees (Lakh/Crore INR, e.g., $3M USD ≈ 25 Crore INR) are CORRECT—do NOT flag them as errors.\n"
+        "NOTE: Accurate currency conversions to Indian Rupees (Lakh/Crore INR, e.g., $3M USD = 25 Crore INR) are CORRECT.\n"
         "IGNORE creative title phrasing, custom layout/style, and minor spelling differences.\n"
-        "FAIL only if the article is about a completely different invented topic, major fabricated event, wrong number, or harmful lie.\n"
+        "FAIL only if the article is about a completely different invented topic, major fabricated event, wrong number, or wrong year.\n"
         'Reply ONLY in JSON: {"status": "PASS" or "FAIL", "reason": "short reason"}'
     )
     fact_raw, _ = run_chain(
         "Fact-Checker",
         FACT_CHECK_CHAIN,
         fact_sys,
-        f"Source Facts (English):\n{source_facts[:8000]}\n\nArticle (Bengali):\n{article['title']}\n{article['html_content'][:9000]}",
+        f"Source Facts (English):\n{source_facts[:8000]}\n\nArticle (Bengali):\n{article['title']}\n{article['html_content'][:8000]}",
         temperature=0.1,
     )
     fact_json = extract_json(fact_raw) or {"status": "PASS", "reason": "OK"}
 
     custom_rule = (
-        f"\nবিশেষ নোট: সম্পাদক বিশেষ নির্দেশনা দিয়েছেন ({custom_instructions}); তাই স্টাইল/ফরম্যাটের কারণে কখনোই FAIL দেবে না।\n"
+        f"বিশেষ নোট: সম্পাদক বিশেষ নির্দেশনা দিয়েছেন ({custom_instructions}), তাই স্টাইল/ফরম্যাটের কারণে কখনোই FAIL দেবে না।\n"
         if custom_instructions
         else ""
     )
-    bn_sys = f"""তুমি একজন অভিজ্ঞ ভারতীয় বাঙালি চিফ এডিটর। বাংলা শিরোনাম ও লেখাটি যাচাই করো:{custom_rule}
-১. কোথাও বাংলা বানান ভুল, ভাঙা শব্দ, বাংলাদেশি মুদ্রা বা কঠিন বাগধারা ("পোয়াবারো" ইত্যাদি) আছে কি না।
-২. শিরোনামটি সহজ, কৌতূহল-জাগানো, ক্লিকেবল ও খবরের মূল তথ্যের সাথে মিলছে কি না এবং শিরোনামে কোনো বানান ভুল বা পত্রিকার নাম নেই তো।
-৩. ভাষা সহজ, স্বাভাবিক ও নির্ভুল কি না এবং কোনো কোটেশন ইংরেজিতে পড়ে নেই তো।
+    bn_sys = f"""তুমি একজন অভিজ্ঞ ভারতীয় বাঙালি চিফ এডিটর। বাংলা শিরোনাম ও লেখাটি যাচাই করো:
+{custom_rule}১. লেখায় বড় বানান ভুল, ভাঙা শব্দ, বাংলাদেশি মুদ্রা বা কঠিন বঙ্গানুবাদ আছে কি না।
+২. শিরোনামটি সহজ, কৌতূহল-জাগানো ও খবরের মূল তথ্যের সাথে মিলছে কি না।
+৩. ভাষা সহজ, স্বাভাবিক ও নির্ভুল কি না।
 সরাসরি নিচের JSON-এ উত্তর দাও:
-{{"status": "PASS" বা "FAIL", "reason": "যদি FAIL হয় তবে একদম নির্দিষ্ট বানান ভুল বা সমস্যার কারণ লেখো"}}"""
+{{"status": "PASS" বা "FAIL", "reason": "যদি FAIL হয় তবে কেবল নির্দিষ্ট বানান ভুল বা ভাষার কারণ লেখো"}}"""
     bn_raw, _ = run_chain(
         "Bengali+Title-Checker",
         BENGALI_CHECK_CHAIN,
         bn_sys,
-        f"শিরোনাম: {article['title']}\n\nলেখা:\n{article['html_content'][:12000]}",
+        f"শিরোনাম: {article['title']}\nলেখা:\n{article['html_content'][:12000]}",
         temperature=0.1,
     )
     bn_json = extract_json(bn_raw) or {"status": "PASS", "reason": "OK"}
@@ -559,8 +632,9 @@ def run_checkers(source_facts, article, current_ist, custom_instructions=""):
     if fact_json.get("status", "").upper() != "PASS":
         fact_issues.append(f"তথ্যগত ভুল: {fact_json.get('reason')}")
     if bn_json.get("status", "").upper() != "PASS":
-        style_issues.append(f"বাংলা/টাইটেল দোষ: {bn_json.get('reason')}")
+        style_issues.append(f"ভাষা/টাইটেল দোষ: {bn_json.get('reason')}")
     return fact_issues, style_issues
+
 
 def judge_fact_dispute(source_facts, article, fact_issues, current_ist, raw_topic="", is_custom=False):
     live_proof = gemini_live_search(raw_topic or article["title"], current_ist)
@@ -591,23 +665,39 @@ def find_best_images(article, fallback_title):
     raw_bytes = None
     chosen_credit = ""
 
-    # Step 1: মহাকাশ/বিজ্ঞান হলে NASA + সাধারণ ছবি = Pixabay গ্রিড
+    # Step 1: Real Photos (NASA + Wikimedia Commons + Openverse + Pixabay)
     candidates = []
-    space_words = ("nasa", "space", "hubble", "jwst", "webb", "mars", "moon", "galaxy", "star", "planet", "orbit", "telescope")
+    space_words = ("nasa", "space", "hubble", "jwst", "webb", "mars", "moon", "galaxy", "star", "planet", "orbit", "telescope", "isro", "rocket")
     if category == "মহাকাশ ও বিজ্ঞান" or any(w in fallback_title.lower() for w in space_words):
         candidates.extend(fetch_nasa_candidates(kw, count=3))
-    candidates.extend(fetch_pixabay_candidates(kw, count=6 - len(candidates)))
 
+    candidates.extend(fetch_wikimedia_candidates(kw, count=4))
+    candidates.extend(fetch_openverse_candidates(kw, count=4))
+    if len(candidates) < 10:
+        candidates.extend(fetch_pixabay_candidates(kw, count=min(4, 12 - len(candidates))))
+
+    # Step 2: Hybrid Vision (১-৫টি হলে সরাসরি আলাদা ছবি, বেশি হলে প্রতি ৪-৫টি করে গ্রিড)
     if candidates:
-        grid_bytes = build_image_grid(candidates)
-        best_idx, _, suggested_prompt = vision_pick_from_grid(grid_bytes, article["title"], len(candidates))
+        if len(candidates) <= 5:
+            direct_imgs = [c["bytes"] for c in candidates]
+            best_idx, _, suggested_prompt = vision_pick_hybrid(direct_imgs, article["title"], len(candidates), is_direct=True)
+        else:
+            grids = []
+            chunk_size = 4
+            for i in range(0, len(candidates), chunk_size):
+                chunk = candidates[i : i + chunk_size]
+                g_bytes = build_image_grid(chunk, start_idx=i + 1)
+                if g_bytes:
+                    grids.append(g_bytes)
+            best_idx, _, suggested_prompt = vision_pick_hybrid(grids, article["title"], len(candidates), is_direct=False)
+
         if 1 <= best_idx <= len(candidates):
             raw_bytes = candidates[best_idx - 1]["bytes"]
             chosen_credit = candidates[best_idx - 1]["credit"]
         elif suggested_prompt:
             ai_prompt = suggested_prompt
 
-    # Step 2: Cloudflare AI Fallback + Vision Retry
+    # Step 3: Cloudflare AI Fallback + Smart Vision Check
     if not raw_bytes:
         for attempt in range(2):
             cf_bytes = generate_cloudflare_image(ai_prompt)
@@ -632,7 +722,13 @@ def find_best_images(article, fallback_title):
     social_card_url = upload_image_permanent(social_card_bytes, name="social") or blog_img_url
     story_card_url = upload_image_permanent(story_card_bytes, name="story") or social_card_url
 
-    return blog_img_url, social_card_url, story_card_url, chosen_credit
+    # Step 4: No-Copyright Music + 15s Video Story MP4
+    mood = article.get("music_mood", "ambient technology")
+    log_trace("Music-AI", "Mood-Picker", "✅ Mood", mood)
+    audio_bytes, _ = fetch_nocopyright_music(mood)
+    story_video_path = create_story_video_mp4(story_card_bytes, audio_bytes)
+
+    return blog_img_url, social_card_url, story_card_url, story_video_path, chosen_credit
 
 
 def main():
@@ -682,7 +778,7 @@ def main():
     )
     res_sys_b = (
         f"Today's exact date in India is {current_ist}. "
-        "Provide deep background context, why this technology/news matters, and 1-2 100% technically accurate real-life analogies to explain any complex concept simply (max 5 concise English bullet points)."
+        "Provide deep background context, why this technology/news matters, and 1-2 100% technically accurate real-life analogies."
     )
     res_user = (
         f"Headline/Topic: {news['title']}\n\n"
@@ -696,8 +792,8 @@ def main():
     source_facts = (
         f"Original Headline: {news['title']}\n\n"
         f"Tavily/Live Web:\n{live_search_notes[:2500]}\n\n"
-        f"Research A (Verified Facts & Numbers):\n{(notes_a or '')[:2200]}\n\n"
-        f"Research B (Deep Context & Accurate Analogies):\n{(notes_b or '')[:2200]}"
+        f"Research A (Verified Facts & Numbers):\n{notes_a or ''[:2200]}\n\n"
+        f"Research B (Deep Context & Accurate Analogies):\n{notes_b or ''[:2200]}"
     )
     if len(source_facts.strip()) < 150:
         source_facts = f"Original Headline: {news['title']}\n\n{news['content'][:4500]}"
@@ -720,7 +816,6 @@ def main():
         return
 
     article["title"] = custom_title if custom_title else clean_bengali_title(article["title"])
-
     article = human_polish_editor(article, custom_title=custom_title, custom_instructions=custom_instructions)
     article["title"] = custom_title if custom_title else clean_bengali_title(article["title"])
 
@@ -735,8 +830,8 @@ def main():
             f"বর্তমান তারিখ (IST): {current_ist}\n"
             f"বর্তমান লেখা:\n{json.dumps(article, ensure_ascii=False)}\n\n"
             f"ভুলগুলো:\n- " + "\n- ".join(all_issues) + "\n\n"
-            f"মূল তথ্য:\n{source_facts[:4000]}\n\n"
-            "ভুলগুলো ঠিক করে (বিশেষ করে শিরোনামের বানান ভুল থাকলে তা অবশ্যই ঠিক করবে) সহজ ভারতীয় বাংলা, কৌতূহল-জাগানো ক্লিকেবল শিরোনাম ও মানুষের মতো স্বাভাবিক রেখে একই বৈধ JSON ফরম্যাটে উত্তর দাও।"
+            f"মূল তথ্য:\n{source_facts[:4500]}\n\n"
+            "ভুলগুলো ঠিক করে (বিশেষ করে শিরোনামের বানান ভুল থাকলে তা অবশ্যই ঠিক করবে) প্রকৃত ভারতীয় বাংলা, কৌতূহল-জাগানো শিরোনাম ও বৈধ JSON দাও।"
             + (f"\nসর্বোচ্চ নিয়ম (সম্পাদকের নির্দেশনা কোনোভাবেই বাদ দেবে না): {custom_instructions}" if custom_instructions else "")
         )
         fixed_raw, writer_prov = run_chain(
@@ -758,21 +853,22 @@ def main():
 
     draft_reasons = list(fact_issues)
     if not is_custom and SENSITIVE_WORDS and any(w in (news["title"] + article["title"]).lower() for w in SENSITIVE_WORDS):
-        draft_reasons.append("সংবেদনশীল/কড়া বিতর্কিত খবর")
+        draft_reasons.append("সংবেদনশীল/অতি বিতর্কিত বিষয়")
 
-    blog_img_url, social_card_url, story_card_url, chosen_credit = find_best_images(article, news["title"])
+    blog_img_url, social_card_url, story_card_url, story_video_path, chosen_credit = find_best_images(article, news["title"])
 
     source_name = news.get("source_name", "আন্তর্জাতিক সংবাদমাধ্যম")
     source_link = news.get("link", "")
     if source_link and source_link.startswith("http"):
-        source_html = f"<a href='{source_link}' target='_blank' rel='nofollow noopener noreferrer' style='color:#0f4c81; text-decoration:none;'>{source_name}</a>"
+        source_html = f"<a href='{source_link}' target='_blank' rel='nofollow noopener noreferrer' style='color:#0f4c81;'>{source_name}</a>"
     else:
         source_html = source_name
 
     credit_suffix = f" | {chosen_credit}" if chosen_credit else ""
     category = article.get("category", "টেকনোলজি")
     related_html = build_related_posts_html(history, current_category=category, current_tags=article.get("tags"))
-    schema_html = build_json_ld_schema(article["title"], blog_img_url, current_ist)
+    search_desc = article.get("search_description", "") or article["title"]
+    schema_html = build_json_ld_schema(article["title"], blog_img_url, current_ist, description=search_desc)
 
     arial_css = (
         "<style>"
@@ -780,12 +876,15 @@ def main():
         ".tdi-post blockquote { font-size: 15.5px !important; line-height: 1.65 !important; }"
         "</style>\n"
     )
+
     img_alt = (article.get("image_alt") or article["title"]).replace("'", "")
+    img_cap = html.escape(article.get("image_caption", "") or "")
+    cap_html = f"<div style='font-size:13px; color:#64748b; margin-top:6px; font-style:italic;'>{img_cap}</div>" if img_cap else ""
     img_block = (
-        f"<div style='text-align:center; margin-bottom:22px;'>"
+        "<div style='text-align:center; margin-bottom:22px;'>"
         f"<img src='{blog_img_url}' alt='{img_alt}' "
-        f"style='max-width:100%; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);' />"
-        f"</div>\n"
+        "style='max-width:100%; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);' />"
+        f"{cap_html}</div>\n"
     ) if blog_img_url else ""
 
     author_box = (
@@ -798,23 +897,29 @@ def main():
     final_html = (
         f"{schema_html}"
         f"{arial_css}"
-        f"<div class='tdi-post' style='font-family: Arial, Helvetica, sans-serif !important;'>\n"
+        "<div class='tdi-post' style='font-family: Arial, Helvetica, sans-serif !important;'>\n"
         f"{img_block}"
-        f"<div style='font-size:16px; line-height:1.75; color:#1f2937;'>\n"
+        "<div style='font-size:16px; line-height:1.75; color:#1f2937;'>\n"
         f"{article['html_content']}\n"
         f"{related_html}"
         f"{author_box}"
-        f"<p style='margin-top:16px; padding-top:12px; border-top:1px solid #e5e7eb; font-size:14px; color:#4b5563;'>"
+        "<p style='margin-top:16px; padding-top:12px; border-top:1px solid #e5e7eb; font-size:14px; color:#4b5563;'>"
         f"<strong>তথ্যসূত্র:</strong> {source_html}{credit_suffix}</p>\n"
-        f"</div>\n"
-        f"</div>"
+        "</div>\n"
+        "</div>"
     )
 
     is_draft = len(draft_reasons) > 0
-    clean_labels = [category] if category in ("AI নিউজ", "মহাকাশ ও বিজ্ঞান", "সাইবার নিরাপত্তা", "টেকনোলজি") else ["টেকনোলজি"]
+    clean_labels = [category] if category in ("AI নিউজ", "মহাকাশ ও বিজ্ঞান", "ভারতের বিশ্বজয়", "টেকনোলজি") else ["টেকনোলজি"]
 
     try:
-        blog_url = publish_to_blogger(article["title"], final_html, clean_labels, is_draft=is_draft)
+        blog_url = publish_to_blogger(
+            article["title"],
+            final_html,
+            clean_labels,
+            is_draft=is_draft,
+            seo_slug=article.get("seo_slug", ""),
+        )
         log_trace("Blogger", "Publish", "📝 DRAFT" if is_draft else "✅ LIVE")
         history.append({
             "url": news.get("link", ""),
@@ -837,7 +942,7 @@ def main():
 
     if not is_draft:
         try:
-            fb_status = publish_to_facebook(social_card_url, story_card_url, caption, blog_url)
+            fb_status = publish_to_facebook(social_card_url, story_card_url, caption, blog_url, story_video_path=story_video_path)
             log_trace("Facebook", "Post+Comment+Story", "✅ OK" if fb_status.startswith("Success") else "⚠️ WARN")
         except Exception as e:
             fb_status = f"Failed ({e})"
@@ -868,9 +973,8 @@ def main():
         f"{reason_block}"
     )
     send_telegram_photo_report(social_card_url, short_report, get_full_trace())
-    print("সব ধাপ সফলভাবে শেষ হয়েছে!")
+    print("সব কাজ সফলভাবে শেষ হয়েছে!")
 
 
 if __name__ == "__main__":
     main()
-    
